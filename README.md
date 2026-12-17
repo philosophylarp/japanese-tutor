@@ -50,6 +50,25 @@ Everything is plain HTML/CSS/JS.
   WebView wrapper with its own Japanese TTS/STT bridge — WebView has no Web Speech API — and the
   Android SDK, which is not installed on this PC.)
 
+### Android app: `JapaneseTutor.apk` (no server, works anywhere)
+
+- Copy `JapaneseTutor.apk` to the phone (or download it from GitHub Releases) and open it —
+  Android will ask you to allow installing from this source (it is debug-signed, so Play
+  Protect may warn; choose *install anyway*).
+- It is a self-contained WebView app: the whole web app is bundled inside (`assets/`), it runs
+  fully offline on the phone, progress is stored on the phone, and there is **no PC or Wi-Fi
+  server involved**. The start-screen phone/QR panel is hidden automatically.
+- Audio and the microphone use native Android services through two tiny bridges in
+  `android/src/.../MainActivity.java`: `AndroidTTS` (TextToSpeech, ja-JP) and `AndroidSTT`
+  (SpeechRecognizer, ja-JP). Android WebView has no Web Speech API, so without these there would
+  be no sound and no mic. TTS needs the phone's Japanese voice data; speech recognition may need
+  a network connection (or offline Japanese speech in the keyboard's voice settings).
+- Rebuild: `python tools/build_apk.py` — needs the Android SDK (`platforms;android-34`,
+  `build-tools;34.0.0`; `sdkmanager` from cmdline-tools) and JDK 17. No Gradle required: the
+  script runs aapt2 → javac → d8 → zipalign → apksigner (debug key in `android/debug.keystore`).
+- Known limit: not yet tested on a physical phone (none was connected during the build); the APK
+  verifies with apksigner (v2/v3) and its manifest/dex/assets were checked statically.
+
 ## What is inside
 
 | File | Purpose |
@@ -61,6 +80,8 @@ Everything is plain HTML/CSS/JS.
 | `data.js` | Generated from the pack — 200 questions, 100 vocab items, 22 phrases, 12 strategies, 14 patterns, 7 verb forms, 5 grammar notes, milestones |
 | `serve.py` | LAN server: static files + `/api/info` + `/qr.svg` + `/api/bye`, optional HTTPS with a self-signed cert in `certs/`, opens the PC browser, detects an already-running instance, close-watchdog for the exe |
 | `tutor_app.py`, `app.ico` | Desktop entry point for the `.exe`: starts the server, opens a chromeless Edge/Chrome app window in its own profile, falls back to the default browser + keep-alive window |
+| `android/` | Android wrapper: `AndroidManifest.xml`, `res/`, and `src/.../MainActivity.java` (WebView + native TTS/STT bridges) |
+| `tools/build_apk.py` | Builds `JapaneseTutor.apk` without Gradle (aapt2, javac, d8, zipalign, apksigner) |
 | `JapaneseTutor.exe` | Built onefile Windows app (copy of `build/dist/JapaneseTutor.exe`, 16 MB) |
 | `tools/build_exe.cmd` | Rebuilds `JapaneseTutor.exe` with PyInstaller (venv under `build/venv311`) |
 | `manifest.json`, `icon-192.png`, `icon-512.png` | Home-screen install metadata and icon |

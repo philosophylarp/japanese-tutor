@@ -12,9 +12,14 @@ certs/
 
 # built binary — attach to GitHub Releases (tools/build_exe.cmd rebuilds it)
 JapaneseTutor.exe
+JapaneseTutor.apk
+android/debug.keystore
+android/assets/
 
 # OS / editor
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+
+*.idsig

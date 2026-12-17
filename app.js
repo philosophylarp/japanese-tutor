@@ -158,15 +158,22 @@
     return js[0];
   }
   function speakText(text, rate) {
-    if (!synth || !text) return;
+    if (!text) return;
     var clean = String(text).replace(/［[^］]*］/g, 'なにか').replace(/\[[^\]]*\]/g, 'なにか');
+    var spd = rate || save.settings.rate || 0.85;
+    // Android APK bridge (WebView has no Web Speech API) -> native TextToSpeech
+    if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+      try { window.AndroidTTS.speak(clean, Number(spd)); } catch (e) { /* ignore */ }
+      return;
+    }
+    if (!synth) return;
     try {
       synth.cancel();
       var u = new SpeechSynthesisUtterance(clean);
       u.lang = 'ja-JP';
       var v = jaVoice();
       if (v) u.voice = v;
-      u.rate = rate || save.settings.rate || 0.85;
+      u.rate = spd;
       u.pitch = 1;
       synth.speak(u);
     } catch (e) { /* ignore */ }
@@ -174,6 +181,11 @@
   function updateVoiceStatus() {
     var box = $('#voice-status');
     if (!box) return;
+    if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+      box.className = 'voice-status';
+      box.textContent = 'Audio voice: Android text-to-speech (日本語) · speed ' + Number(save.settings.rate).toFixed(2).replace(/0$/, '');
+      return;
+    }
     if (!synth) {
       box.className = 'voice-status warn';
       box.textContent = 'This browser has no speech synthesis — text still works, but audio is unavailable. Chrome or Edge on Windows/Mac is recommended.';
@@ -194,6 +206,16 @@
    * ------------------------------------------------------------------ */
   var rec = null, recActive = false, recFinal = '';
   function startMic() {
+    if (window.AndroidSTT && typeof window.AndroidSTT.start === 'function') {
+      if (recActive) { try { window.AndroidSTT.stop(); } catch (e) { /* ignore */ } recActive = false; updateMicUI(); return; }
+      recActive = true; updateMicUI();
+      setRecNote('Listening… speak Japanese, then pause.');
+      try { window.AndroidSTT.start(); } catch (e) {
+        recActive = false; updateMicUI();
+        setRecNote('Could not start the microphone: ' + (e && e.message ? e.message : e), true);
+      }
+      return;
+    }
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
       setRecNote('Speech recognition is not available in this browser. Chrome or Edge supports the microphone; typing always works.', true);
@@ -255,6 +277,22 @@
     n.className = 'recnote' + (warn ? ' warn' : '');
     n.textContent = text || '';
   }
+
+  // Callbacks pushed from the Android APK bridge (MainActivity.java -> evaluateJavascript)
+  window.__jtSttResult = function (text, isFinal) {
+    text = String(text == null ? '' : text).trim();
+    if (text) $('#input').value = text;
+    if (isFinal) {
+      recActive = false; updateMicUI();
+      if (text) setRecNote('Recognised: 「' + text + '」 — check it, fix it if needed, then press おくる. (Speech recognition is not always right.)');
+    } else if (text) {
+      setRecNote('きいています… ' + text);
+    }
+  };
+  window.__jtSttError = function (msg) {
+    recActive = false; updateMicUI();
+    setRecNote(msg || 'Speech recognition failed — type your answer instead.', true);
+  };
 
   /* ------------------------------------------------------------------ *
    * Chat rendering
