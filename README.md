@@ -69,6 +69,31 @@ Everything is plain HTML/CSS/JS.
 - Known limit: not yet tested on a physical phone (none was connected during the build); the APK
   verifies with apksigner (v2/v3) and its manifest/dex/assets were checked statically.
 
+## Settings, themes and voice
+
+- **Settings** is its own panel: the ⚙ Settings button in the header opens it in the drawer
+  (Progress, Reference and Goals are separate tabs of the same drawer — one panel at a time).
+- **Theme**: Light (default, warm paper) / Dark / Match system. Saved with your settings.
+- **Neural voice (much better TTS)**: the local server speaks with Microsoft's neural voice
+  `ja-JP-NanamiNeural` via `edge-tts` (`/api/tts`), so the tutor sounds natural instead of the
+  robotic Windows SAPI voice. It needs internet; without the server or offline it falls back to
+  the browser voice (or Android's native TextToSpeech in the APK). Settings → Voice engine lets
+  you force the system voice.
+- **Home button** 🏠 slides the chat away and returns to the start screen (with an animation).
+
+## Local AI conversation (Qwen3.5-4B on this PC)
+
+- New mode **「AI かいわ」 AI conversation** (grey-purple card): speak or type freely and a local
+  LLM answers in simple Japanese with kana + English and at most one correction per turn.
+- The model is **Qwen3.5-4B, Q4_K_M** (2.6 GB GGUF from `unsloth/Qwen3.5-4B-GGUF`), run by
+  `llama-server` (llama.cpp b13413, Vulkan build offloading to the GPU). It was chosen because
+  Spark-X2.6-4B is only trained on English + Chinese, not Japanese.
+- `tools/setup_ai.py` downloads llama.cpp and the model into `ai/` (`ai/` is git-ignored). When
+  `ai/llama/llama-server.exe` and a `.gguf` in `ai/models/` exist, the exe (and `serve.py`)
+  start `llama-server` on 127.0.0.1:8088 automatically and stop it on exit. `serve.py` exposes
+  `/api/capabilities` (tts / ai availability) and `/api/ai` (proxies to the model with a JSON
+  response contract: reply_jp, reply_kana, reply_en, correction_you/better/why).
+
 ## What is inside
 
 | File | Purpose |
@@ -82,6 +107,7 @@ Everything is plain HTML/CSS/JS.
 | `tutor_app.py`, `app.ico` | Desktop entry point for the `.exe`: starts the server, opens a chromeless Edge/Chrome app window in its own profile, falls back to the default browser + keep-alive window |
 | `android/` | Android wrapper: `AndroidManifest.xml`, `res/`, and `src/.../MainActivity.java` (WebView + native TTS/STT bridges) |
 | `tools/build_apk.py` | Builds `JapaneseTutor.apk` without Gradle (aapt2, javac, d8, zipalign, apksigner) |
+| `tools/setup_ai.py` | Downloads the optional local-AI kit (llama.cpp + Qwen3.5-4B Q4_K_M) into `ai/` |
 | `JapaneseTutor.exe` | Built onefile Windows app (copy of `build/dist/JapaneseTutor.exe`, 16 MB) |
 | `tools/build_exe.cmd` | Rebuilds `JapaneseTutor.exe` with PyInstaller (venv under `build/venv311`) |
 | `manifest.json`, `icon-192.png`, `icon-512.png` | Home-screen install metadata and icon |

@@ -23,3 +23,6 @@ Thumbs.db
 .idea/
 
 *.idsig
+
+# local AI kit (downloaded, not committed)
+ai/

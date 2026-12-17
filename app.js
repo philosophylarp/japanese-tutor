@@ -69,9 +69,14 @@
       name: 'Review mistakes', jp: 'ふくしゅう', reveal: 'after',
       sub: 'Only questions you got wrong, needed help with, or have not answered cleanly yet.',
       filter: function () { return true; }
+    },
+    ai: {
+      name: 'AI conversation', jp: 'AI かいわ', reveal: 'after', ai: true,
+      sub: 'Speak or type freely with a local AI (Qwen3.5-4B running on this PC). It replies in simple Japanese, shows kana + English, and fixes one thing at a time.',
+      filter: function () { return true; }
     }
   };
-  var MODE_ORDER = ['guided', 'listening', 'school', 'free', 'travel', 'review'];
+  var MODE_ORDER = ['guided', 'listening', 'ai', 'school', 'free', 'travel', 'review'];
 
   /* ------------------------------------------------------------------ *
    * Save data
@@ -79,7 +84,7 @@
   function defaultSave() {
     return {
       v: 1,
-      settings: { mode: 'guided', rate: 0.85, autoSpeak: true, reviewRatio: 0.7, script: 'kanji', micId: '' },
+      settings: { mode: 'guided', rate: 0.85, autoSpeak: true, reviewRatio: 0.7, script: 'kanji', micId: '', theme: 'light', tts: 'auto' },
       progress: {}, recent: [], probeRecent: [],
       totals: { turns: 0, askbacks: 0, sessions: 0 },
       daily: {}, sessions: []
@@ -157,15 +162,16 @@
     }
     return js[0];
   }
-  function speakText(text, rate) {
-    if (!text) return;
-    var clean = String(text).replace(/［[^］]*］/g, 'なにか').replace(/\[[^\]]*\]/g, 'なにか');
-    var spd = rate || save.settings.rate || 0.85;
-    // Android APK bridge (WebView has no Web Speech API) -> native TextToSpeech
-    if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
-      try { window.AndroidTTS.speak(clean, Number(spd)); } catch (e) { /* ignore */ }
-      return;
-    }
+  var SRV = { tts: false, ttsVoice: 'ja-JP-NanamiNeural', ai: false, aiModel: '', checked: false };
+  var srvAudio = null;
+
+  function stopAudio() {
+    if (srvAudio) { try { srvAudio.pause(); } catch (e) { /* ignore */ } srvAudio = null; }
+    try { if (synth) synth.cancel(); } catch (e) { /* ignore */ }
+    if (window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') { try { window.AndroidTTS.stop(); } catch (e) { /* ignore */ } }
+  }
+
+  function synthSpeak(clean, spd) {
     if (!synth) return;
     try {
       synth.cancel();
@@ -178,23 +184,61 @@
       synth.speak(u);
     } catch (e) { /* ignore */ }
   }
+
+  function speakText(text, rate) {
+    if (!text) return;
+    var clean = String(text).replace(/［[^］]*］/g, 'なにか').replace(/\[[^\]]*\]/g, 'なにか');
+    var spd = rate || save.settings.rate || 0.85;
+    // Android APK bridge (WebView has no Web Speech API) -> native TextToSpeech
+    if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+      try { window.AndroidTTS.speak(clean, Number(spd)); } catch (e) { /* ignore */ }
+      return;
+    }
+    // Local server neural voice (edge-tts) when available -> much less robotic than SAPI
+    if (SRV.tts && save.settings.tts !== 'system') {
+      try {
+        if (srvAudio) { srvAudio.pause(); srvAudio = null; }
+        var a = new Audio('/api/tts?rate=' + Number(spd).toFixed(2) + '&text=' + encodeURIComponent(clean));
+        srvAudio = a;
+        a.onerror = function () { synthSpeak(clean, spd); };
+        var p = a.play();
+        if (p && p.catch) p.catch(function () { synthSpeak(clean, spd); });
+        return;
+      } catch (e) { /* fall through to system voice */ }
+    }
+    synthSpeak(clean, spd);
+  }
+  function ttsEngineLabel() {
+    if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') return 'android';
+    if (SRV.tts && save.settings.tts !== 'system') return 'server';
+    return 'system';
+  }
   function updateVoiceStatus() {
     var box = $('#voice-status');
     if (!box) return;
-    if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+    var spd = Number(save.settings.rate).toFixed(2).replace(/0$/, '');
+    var eng = ttsEngineLabel();
+    if (eng === 'android') {
       box.className = 'voice-status';
-      box.textContent = 'Audio voice: Android text-to-speech (日本語) · speed ' + Number(save.settings.rate).toFixed(2).replace(/0$/, '');
+      box.textContent = 'Audio voice: Android text-to-speech (日本語) · speed ' + spd;
+      return;
+    }
+    if (eng === 'server') {
+      box.className = 'voice-status';
+      box.textContent = 'Audio voice: neural ' + SRV.ttsVoice + ' (online) · speed ' + spd;
       return;
     }
     if (!synth) {
       box.className = 'voice-status warn';
-      box.textContent = 'This browser has no speech synthesis — text still works, but audio is unavailable. Chrome or Edge on Windows/Mac is recommended.';
+      box.textContent = SRV.tts
+        ? 'Audio voice: neural ' + SRV.ttsVoice + ' (online).'
+        : 'This browser has no speech synthesis — text still works, but audio is unavailable. Chrome or Edge on Windows/Mac is recommended.';
       return;
     }
     var v = jaVoice();
     if (v) {
       box.className = 'voice-status';
-      box.textContent = 'Audio voice: ' + v.name + ' · ' + v.lang + ' · speed ' + Number(save.settings.rate).toFixed(2).replace(/0$/, '');
+      box.textContent = 'Audio voice: ' + v.name + ' · ' + v.lang + ' · speed ' + spd;
     } else {
       box.className = 'voice-status warn';
       box.textContent = 'No Japanese voice found yet. Windows: Settings → Time & language → Speech → Add voices → 日本語 (Japanese), then reload. You can still type every answer.';
@@ -382,6 +426,7 @@
         '<div class="fb-row"><div class="fb-label">More natural</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
         '<div class="fb-row"><div class="fb-label">Why</div><div class="fb-why">' + esc(m.why) + '</div></div></div>';
     }
+    if (m.role === 'typing') return '<div class="msg typing">' + esc(m.text) + '</div>';
     if (m.role === 'tip') return '<div class="msg tip"><span aria-hidden="true">💡</span><div>' + esc(m.text) + '</div></div>';
     if (m.role === 'note') return '<div class="msg note"><div>' + esc(m.text) + '</div></div>';
     if (m.role === 'system') return '<div class="msg system">' + esc(m.text) + '</div>';
@@ -549,7 +594,9 @@
     messages = []; msgSeq = 1; cur = null; pendingAskBack = null; drawerTab = 'progress';
 
     $('#screen-start').hidden = true;
-    $('#screen-chat').hidden = false;
+    var chatEl0 = $('#screen-chat');
+    chatEl0.hidden = false;
+    chatEl0.classList.remove('entering', 'leaving'); void chatEl0.offsetWidth; chatEl0.classList.add('entering');
     $('#mode-chip').textContent = MODES[modeId].jp + ' · ' + MODES[modeId].name;
     $('#chips').innerHTML = '';
     setRecNote('');
@@ -560,6 +607,7 @@
 
     pushMsg({ role: 'system', text: 'New session · ' + MODES[modeId].name + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
     renderChat();
+    if (MODES[modeId].ai) { startAiSession(); return; }
     tutorReply([
       { jp: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', reading: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', english: 'Hello! I’m Sakura. Let’s practise together.' }
     ], { showEnglish: true });
@@ -603,6 +651,7 @@
     $$('#helper button').forEach(function (b) {
       var act = b.getAttribute('data-act');
       var always = (act === 'replay' || act === 'slow' || act === 'english' || act === 'reading');
+      if (cur && cur.ai && (act === 'reading' || act === 'english')) { b.disabled = true; return; }
       b.disabled = !acceptInput() || (!awaiting && !always);
     });
     $('#send').disabled = !acceptInput();
@@ -623,6 +672,7 @@
     renderChat();
 
     if (pendingAskBack) { handleAskBack(text); return; }
+    if (S && MODES[S.mode] && MODES[S.mode].ai) { handleAiAnswer(text); return; }
     if (!cur || cur.answered) { renderChat(); return; }
     if (cur.q.id === 'INTRO') { handleIntroAnswer(text); return; }
     handleAnswer(text);
@@ -919,6 +969,7 @@
 
   function skipQuestion() {
     if (!S || S.ended || !cur || cur.answered) return;
+    if (MODES[S.mode] && MODES[S.mode].ai) { aiSkip(); return; }
     pushMsg({ role: 'system', text: 'Skipped — not counted.' });
     cur.answered = true;
     renderChat();
@@ -929,6 +980,7 @@
   /* ---------- "I don't know" — show the answer and move on ---------- */
   function answerDunno() {
     if (!acceptInput() || !cur || cur.answered || pendingAskBack) return;
+    if (MODES[S.mode] && MODES[S.mode].ai) { submit('わかりません。', 'text'); return; }
     var q = cur.q;
     cur.answered = true; cur.assisted = true; cur.helped++;
     var msg = findMsg(cur.msgId);
@@ -947,7 +999,7 @@
     updateTurnStat();
     tutorReply([
       { jp: 'だいじょうぶです。こたえは こうです。', reading: 'だいじょうぶです。こたえは こうです。', english: 'No problem — here’s how you could answer.' },
-      { jp: model.jap, reading: model.reading || null, english: q.id === 'INTRO' ? 'A simple self-introduction template.' : 'Model answer — swap the ［ ］ parts for your own details.' }
+      { jp: model.jap, reading: model.reading || null, english: q.id === 'INTRO' ? 'Model self-introduction (a template — swap [NAME], [AGE], [PLACE], [SCHOOL], [HOBBIES] for your own details). The last line よろしくお願いします (yoroshiku onegaishimasu) means “nice to meet you / please treat me well”.' : 'Model answer — swap the ［ ］ parts for your own details.' }
     ], { showEnglish: true, q: q });
     speakText(model.jap, 0.7);
     renderChat();
@@ -987,7 +1039,7 @@
 
   /* ---------- drawer / reference ---------- */
   var TABS = [
-    ['progress', 'Progress'], ['phrases', 'Phrases'], ['intro', 'Self-intro'],
+    ['settings', 'Settings'], ['progress', 'Progress'], ['phrases', 'Phrases'], ['intro', 'Self-intro'],
     ['strategies', 'Strategies'], ['vocab', 'Vocab'], ['patterns', 'Patterns'],
     ['verbs', 'Verbs'], ['milestones', 'Goals']
   ];
@@ -1072,8 +1124,52 @@
       return '<button type="button" class="tab' + (t[0] === drawerTab ? ' on' : '') + '" data-tab="' + t[0] + '">' + esc(t[1]) + '</button>';
     }).join('');
     $('#drawer-body').innerHTML = drawerHtml(drawerTab);
+    syncSettings();
+    if (drawerTab === 'settings') refreshMicList();
   }
+  function ttsStatusText() {
+    var eng = ttsEngineLabel();
+    if (eng === 'android') return 'Voice: Android text-to-speech (日本語).';
+    if (eng === 'server') return 'Voice: neural ' + SRV.ttsVoice + ' — good quality, needs internet.';
+    if (SRV.tts) return 'Voice: browser/system voice — a neural voice is available; set “Voice engine” to Neural.';
+    return 'Voice: browser/system voice (no neural server found).';
+  }
+  function aiStatusText() {
+    if (SRV.ai) return 'AI: connected to local model ' + (SRV.aiModel || 'Qwen3.5-4B') + '. Use the “AI かいわ” mode to talk with it.';
+    return 'AI: no local model is running. Put llama-server and Qwen3.5-4B-Q4_K_M.gguf in the ai/ folder next to the app and restart.';
+  }
+  function optHtml(id, opts, cur) {
+    return '<select id="' + id + '">' + opts.map(function (o) {
+      return '<option value="' + esc(o[0]) + '"' + (String(cur) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('') + '</select>';
+  }
+  function settingsHtml() {
+    var s = save.settings || {};
+    var S1 = '<span></span>';
+    return '<h3>せってい · Settings</h3><p class="sub">Voice, theme and microphone — changes are saved automatically. Progress is in the Progress tab.</p>' +
+      '<div class="settings-panel">' +
+      '<div class="ref-group">Theme</div>' +
+      '<label class="row"><span>Theme</span>' + optHtml('set-theme', [['light', 'Light (warm paper)'], ['dark', 'Dark'], ['auto', 'Match system']], s.theme || 'light') + S1 + '</label>' +
+      '<div class="ref-group">Voice (TTS)</div>' +
+      '<div id="tts-status" class="fine tts-status">' + esc(ttsStatusText()) + '</div>' +
+      '<label class="row"><span>Voice engine</span>' + optHtml('set-tts', [['auto', 'Neural if available'], ['system', 'System / browser voice']], s.tts || 'auto') + S1 + '</label>' +
+      '<label class="row"><span>Voice speed</span><input id="set-rate" type="range" min="0.6" max="1.1" step="0.05"><output id="set-rate-out"></output></label>' +
+      '<label class="row check"><input id="set-autospeak" type="checkbox"><span>Play each question aloud automatically</span></label>' +
+      '<div class="ref-group">Questions</div>' +
+      '<label class="row"><span>Show questions in</span>' + optHtml('set-script', [['kanji', 'Kanji + kana reading'], ['kana', 'Kana first (kanji below)']], s.script || 'kanji') + S1 + '</label>' +
+      '<label class="row"><span>Review / new mix</span><input id="set-ratio" type="range" min="0.4" max="0.9" step="0.05"><output id="set-ratio-out"></output></label>' +
+      '<div class="ref-group">Microphone</div>' +
+      '<label class="row"><span>Microphone</span><select id="set-mic"><option value="">System default</option></select>' + S1 + '</label>' +
+      '<div class="row mic-test-row"><button id="mic-test" class="btn" type="button">🎤 Test microphone</button><span id="mic-test-out" class="fine"></span></div>' +
+      '<div id="mic-meter" class="mic-meter" hidden><div id="mic-level" class="mic-level"></div></div>' +
+      '<p class="fine">Speech recognition uses the system default input (Windows: Settings → System → Sound → Input). The test shows which device is live. No romaji anywhere — readings are always in kana.</p>' +
+      '<div class="ref-group">Local AI</div>' +
+      '<div id="ai-status" class="fine tts-status">' + esc(aiStatusText()) + '</div>' +
+      '</div>';
+  }
+
   function drawerHtml(tab) {
+    if (tab === 'settings') return settingsHtml();
     if (tab === 'progress') return progressHtml();
     if (tab === 'phrases') {
       return '<h3>じっさいに つかう フレーズ</h3><p class="sub">Corrections and essential phrases from the pack. Tap any Japanese to hear it.</p>' +
@@ -1227,12 +1323,27 @@
    * Start screen
    * ------------------------------------------------------------------ */
   function loadServerInfo() {
-    if (location.protocol === 'file:') return;
-    if (!/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname || '')) return; // already on the phone
+    if (location.protocol === 'file:' || typeof fetch !== 'function') { SRV.checked = true; return; }
+    if (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname || '')) {
+      fetch('/api/info', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (info) {
+        if (info && info.ips && info.ips.length) renderPhoneCard(info);
+      }).catch(function () { /* not served by serve.py — no phone panel */ });
+      fetchCapabilities();
+      setTimeout(fetchCapabilities, 6000);
+      setTimeout(fetchCapabilities, 16000);
+    }
+  }
+  function fetchCapabilities() {
     if (typeof fetch !== 'function') return;
-    fetch('/api/info', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (info) {
-      if (info && info.ips && info.ips.length) renderPhoneCard(info);
-    }).catch(function () { /* not served by serve.py — no phone panel */ });
+    fetch('/api/capabilities', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (c) {
+      if (!c) return;
+      var wasAi = SRV.ai;
+      SRV.tts = !!c.tts; SRV.ttsVoice = c.ttsVoice || SRV.ttsVoice; SRV.ai = !!c.ai; SRV.aiModel = c.aiModel || SRV.aiModel; SRV.checked = true;
+      updateVoiceStatus();
+      if (wasAi !== SRV.ai && $('#screen-start') && !$('#screen-start').hidden) renderStart();
+      var ts = $('#tts-status'); if (ts) ts.textContent = ttsStatusText();
+      var as = $('#ai-status'); if (as) as.textContent = aiStatusText();
+    }).catch(function () { /* ignore */ });
   }
   function renderPhoneCard(info) {
     var box = $('#phone-card');
@@ -1260,12 +1371,13 @@
   function renderStart() {
     var grid = $('#mode-grid');
     if (!grid) return;
-    grid.innerHTML = MODE_ORDER.map(function (id) {
+    grid.innerHTML = MODE_ORDER.filter(function (id) { return id !== 'ai' || SRV.ai; }).map(function (id) {
       var m = MODES[id];
       var n = poolFor(id).length;
-      var cardCls = 'mode-card' + (id === save.settings.mode ? ' primary' : '');
+      var cardCls = 'mode-card' + (id === save.settings.mode ? ' primary' : '') + (id === 'ai' ? ' ai-card' : '');
       var note = n ? n + (n === 1 ? ' question' : ' questions') : 'none yet';
       if (id === 'review' && !n) note = 'answer a few first';
+      if (id === 'ai') note = 'local · ' + (SRV.aiModel || 'Qwen3.5-4B');
       return '<button type="button" class="' + cardCls + '" data-mode="' + id + '" title="' + esc(m.jp + ' — ' + m.name) + '">' +
         '<div class="m-top"><span class="m-jp">' + esc(m.jp) + '</span><span class="m-num">' + esc(note) + '</span></div>' +
         '<div class="m-name">' + esc(m.name) + '</div>' +
@@ -1317,6 +1429,22 @@
     if (scriptEl) scriptEl.value = save.settings.script || 'kanji';
     var micEl = $('#set-mic');
     if (micEl) micEl.value = save.settings.micId || '';
+    var thEl = $('#set-theme');
+    if (thEl) thEl.value = save.settings.theme || 'light';
+    var ttsEl = $('#set-tts');
+    if (ttsEl) ttsEl.value = save.settings.tts || 'auto';
+    var tsEl = $('#tts-status');
+    if (tsEl) tsEl.textContent = ttsStatusText();
+    var asEl = $('#ai-status');
+    if (asEl) asEl.textContent = aiStatusText();
+  }
+
+  function applyTheme() {
+    var t = save.settings.theme || 'light';
+    if (t === 'auto') t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#14110d' : '#bf3b2b');
   }
 
   function goStart() {
@@ -1329,13 +1457,25 @@
   }
 
   function goHome() {
+    var chat = $('#screen-chat');
+    if (!chat.hidden) {
+      chat.classList.remove('entering');
+      chat.classList.add('leaving');
+      setTimeout(function () { chat.classList.remove('leaving'); finishGoHome(); }, 200);
+    } else {
+      finishGoHome();
+    }
+  }
+  function finishGoHome() {
     if (S && !S.ended) {
       S.ended = true; pendingAskBack = null; cur = null;
       renderChips();
-      try { if (synth) synth.cancel(); } catch (e) { /* ignore */ }
+      stopAudio();
       persist();
     }
     goStart();
+    var st = $('#screen-start');
+    if (st) { st.classList.remove('entering'); void st.offsetWidth; st.classList.add('entering'); }
   }
 
   /* ------------------------------------------------------------------ *
@@ -1425,6 +1565,85 @@
     });
   }
 
+  /* ------------------------------------------------------------------ *
+   * Local AI conversation (llama.cpp + Qwen3.5-4B, proxied by serve.py)
+   * ------------------------------------------------------------------ */
+  var AI_SYSTEM = 'You are さくら (Sakura), a friendly Japanese conversation tutor for a beginner learner (CEFR A1; from New Zealand; in high school; likes philosophy and chess). ' +
+    'Speak in very simple, natural, polite Japanese (です/ます), kana-friendly, using short sentences: 1-2 per turn. Ask at most ONE short question. ' +
+    'Never use romaji in Japanese text. If the student writes in English, reply briefly in simple Japanese and show the Japanese sentence they could use. ' +
+    'Always answer with a single JSON object, no markdown, with exactly these keys: ' +
+    '{"reply_jp": "your Japanese reply", "reply_kana": "the same reply written only in hiragana/katakana (katakana stays katakana)", "reply_en": "English translation", ' +
+    '"correction_you": "the student sentence if it has a real mistake, else empty string", "correction_better": "a natural corrected version, else empty string", "correction_why": "short English explanation of the fix, else empty string"}. ' +
+    'Correct at most one important mistake per turn; if the sentence is fine, leave the three correction_* keys as empty strings (never the word None). ' +
+    'Always end your reply with ONE short, easy question for the student. Keep the conversation going: react to what they said, add a tiny detail, then ask.';
+
+  function startAiSession() {
+    S.aiHist = [];
+    var m = tutorReply([
+      { jp: 'こんにちは！ わたしは さくらです。きょうは なにを はなしましょうか。まず、なまえを おしえてください。', reading: 'こんにちは！ わたしは さくらです。きょうは なにを はなしましょうか。まず、なまえを おしえてください。', english: 'Hi! I’m Sakura. What shall we talk about today? First, tell me your name.' }
+    ], { showEnglish: true });
+    cur = { q: null, msgId: m.id, helped: 0, assisted: false, attempts: 0, answered: false, ai: true };
+    renderChat(); updateHelperState();
+    if (save.settings.autoSpeak) speakText('こんにちは！ わたしは さくらです。なまえを おしえてください。');
+  }
+
+  function aiMessages(extraUser) {
+    var msgs = [{ role: 'system', content: AI_SYSTEM }];
+    (S.aiHist || []).forEach(function (h) { msgs.push({ role: h.role, content: h.content }); });
+    if (extraUser) msgs.push({ role: 'user', content: extraUser });
+    return msgs;
+  }
+
+  function aiRequest(messages) {
+    return fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: messages }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { return d && d.ok && d.reply ? d.reply : null; })
+      .catch(function () { return null; });
+  }
+
+  function handleAiAnswer(text) {
+    if (!S || S.ended || S.aiBusy) return;
+    S.aiBusy = true; S.turns++; S.sinceAsk++;
+    countDaily(); updateTurnStat();
+    if (!S.aiHist) S.aiHist = [];
+    S.aiHist.push({ role: 'user', content: text });
+    var typing = pushMsg({ role: 'typing', text: 'さくら が かんがえています' });
+    renderChat();
+    aiRequest(aiMessages()).then(function (data) {
+      S.aiBusy = false;
+      messages = messages.filter(function (m) { return m.id !== typing.id; });
+      if (!data || !data.reply_jp) {
+        pushMsg({ role: 'note', text: 'The local AI did not answer. Check that the model server is running (llama-server on port 8088), then try again — or pick another mode.' });
+        renderChat(); updateHelperState();
+        return;
+      }
+      S.aiHist.push({ role: 'assistant', content: data.reply_jp });
+      if (data.correction_better) {
+        pushMsg({ role: 'feedback', said: data.correction_you || text, natural: data.correction_better, why: data.correction_why || '' });
+      }
+      tutorReply([{ jp: data.reply_jp, reading: (data.reply_kana && data.reply_kana !== data.reply_jp) ? data.reply_kana : null, english: data.reply_en || null }], { showEnglish: true });
+      speakText(data.reply_jp);
+      renderChat();
+      updateHelperState();
+    });
+  }
+
+  function aiSkip() {
+    if (!S || S.aiBusy) return;
+    S.aiBusy = true;
+    var typing = pushMsg({ role: 'typing', text: 'さくら が かんがえています' });
+    renderChat();
+    aiRequest(aiMessages('（Please ask me a new, different question to keep practising.）')).then(function (data) {
+      S.aiBusy = false;
+      messages = messages.filter(function (m) { return m.id !== typing.id; });
+      if (!data || !data.reply_jp) { pushMsg({ role: 'note', text: 'The local AI did not answer.' }); renderChat(); return; }
+      S.aiHist.push({ role: 'assistant', content: data.reply_jp });
+      tutorReply([{ jp: data.reply_jp, reading: (data.reply_kana && data.reply_kana !== data.reply_jp) ? data.reply_kana : null, english: data.reply_en || null }], { showEnglish: true });
+      speakText(data.reply_jp);
+      renderChat(); updateHelperState();
+    });
+  }
+
   function wire() {
     // start screen: mode cards
     $('#mode-grid').addEventListener('click', function (e) {
@@ -1432,14 +1651,20 @@
       if (!b) return;
       startSession(b.getAttribute('data-mode'));
     });
-    // settings
-    $('#set-rate').addEventListener('input', function (e) {
-      save.settings.rate = parseFloat(e.target.value); persist(); syncSettings(); updateVoiceStatus();
-      speakText('こんにちは。', save.settings.rate);
+    // settings (the controls live in the Settings panel, so use delegation)
+    document.addEventListener('input', function (e) {
+      var id = e.target && e.target.id;
+      if (id === 'set-rate') { save.settings.rate = parseFloat(e.target.value); persist(); syncSettings(); updateVoiceStatus(); }
+      else if (id === 'set-ratio') { save.settings.reviewRatio = parseFloat(e.target.value); persist(); syncSettings(); }
     });
-    $('#set-autospeak').addEventListener('change', function (e) { save.settings.autoSpeak = e.target.checked; persist(); });
-    $('#set-ratio').addEventListener('input', function (e) { save.settings.reviewRatio = parseFloat(e.target.value); persist(); syncSettings(); });
-    $('#set-script').addEventListener('change', function (e) { save.settings.script = e.target.value; persist(); });
+    document.addEventListener('change', function (e) {
+      var id = e.target && e.target.id;
+      if (id === 'set-autospeak') { save.settings.autoSpeak = e.target.checked; persist(); }
+      else if (id === 'set-script') { save.settings.script = e.target.value; persist(); }
+      else if (id === 'set-mic') { save.settings.micId = e.target.value || ''; persist(); }
+      else if (id === 'set-theme') { save.settings.theme = e.target.value; persist(); applyTheme(); }
+      else if (id === 'set-tts') { save.settings.tts = e.target.value; persist(); updateVoiceStatus(); var ts = $('#tts-status'); if (ts) ts.textContent = ttsStatusText(); }
+    });
     $('#overview-card').addEventListener('click', function (e) {
       var b = e.target.closest('[data-mode]');
       if (!b) return;
@@ -1449,6 +1674,7 @@
     });
 
     // top buttons
+    $('#btn-settings').addEventListener('click', function () { openDrawer('settings'); });
     $('#btn-progress').addEventListener('click', function () { openDrawer('progress'); });
     $('#btn-ref').addEventListener('click', function () { openDrawer('phrases'); });
     $('#btn-new').addEventListener('click', function () {
@@ -1490,7 +1716,7 @@
         renderChat(); return;
       }
       var sp = e.target.closest('[data-act="replay"]');
-      if (sp && cur) { speakText(cur.q.jap); return; }
+      if (sp && cur && cur.q) { speakText(cur.q.jap); return; }
       var act = e.target.closest('[data-action]');
       if (!act) return;
       var a = act.getAttribute('data-action');
@@ -1504,8 +1730,8 @@
       if (!b || b.disabled) return;
       var act = b.getAttribute('data-act');
       var target = cur ? cur.msgId : (lastTutorMsg() ? lastTutorMsg().id : 0);
-      if (act === 'replay') { if (cur) speakText(cur.q.jap); else { var lt = lastTutorMsg(); if (lt && lt.blocks && lt.blocks[0]) speakText(lt.blocks[0].jp); } return; }
-      if (act === 'slow') { if (cur) speakText(cur.q.jap, 0.6); return; }
+      if (act === 'replay') { if (cur && cur.q) speakText(cur.q.jap); else { var lt = lastTutorMsg(); if (lt && lt.blocks && lt.blocks[0]) speakText(lt.blocks[0].jp); } return; }
+      if (act === 'slow') { if (cur && cur.q) speakText(cur.q.jap, 0.6); else { var lt2 = lastTutorMsg(); if (lt2 && lt2.blocks && lt2.blocks[0]) speakText(lt2.blocks[0].jp, 0.6); } return; }
       if (act === 'reading') {
         if (cur && !cur.answered) cur.assisted = true;
         setReveal(target, 'reading');
@@ -1531,11 +1757,12 @@
     });
     $('#mic').addEventListener('click', startMic);
     $('#btn-end').addEventListener('click', function () { endSession(false); });
-    $('#btn-home').addEventListener('click', goHome);
+    $('#btn-home').addEventListener('click', function () { try { this.blur(); } catch (e) {} goHome(); });
     var brandEl = $('.brand');
     if (brandEl) brandEl.addEventListener('click', function () { if (!$('#screen-chat').hidden) goHome(); });
-    $('#set-mic').addEventListener('change', function (e) { save.settings.micId = e.target.value || ''; persist(); });
-    $('#mic-test').addEventListener('click', testMic);
+    document.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'mic-test') testMic();
+    });
     refreshMicList();
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
       navigator.mediaDevices.addEventListener('devicechange', refreshMicList);
@@ -1568,6 +1795,7 @@
       });
     }
     load();
+    applyTheme();
     wire();
     refreshVoices();
     setTimeout(refreshVoices, 400);
@@ -1575,6 +1803,13 @@
     renderStart();
     loadServerInfo();
     updateHelperState();
+    if (window.matchMedia) {
+      try {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+          if ((save.settings.theme || 'light') === 'auto') applyTheme();
+        });
+      } catch (e) { /* ignore */ }
+    }
     // Deep link: #mode=travel starts immediately
     var m = (location.hash || '').match(/mode=(\w+)/);
     if (m && MODES[m[1]]) startSession(m[1]);

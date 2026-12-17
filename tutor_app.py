@@ -127,6 +127,7 @@ def main() -> int:
         return 0
 
     serve.start_close_watchdog()
+    ai_proc = serve.start_ai_server()   # optional local AI (llama.cpp) if the ai/ kit is present
     url = f"http://127.0.0.1:{info['http']}/index.html?app=1"
 
     pages = [f"PC:  http://127.0.0.1:{info['http']}/index.html"]
@@ -146,6 +147,7 @@ def main() -> int:
             except KeyboardInterrupt:
                 pass
 
+    serve.stop_ai_server(ai_proc)
     serve.stop_servers(servers)
     return 0
 
