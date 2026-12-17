@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#bf3b2b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="日本語 会話">
+<title>日本語 会話 — A1 conversation tutor</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="mark" aria-hidden="true">会</div>
+    <div class="brand-text">
+      <h1>日本語 会話</h1>
+      <p>Japanese A1 conversation tutor</p>
+    </div>
+  </div>
+  <nav class="top-actions">
+    <button id="btn-progress" class="ghost" type="button"><span class="jp-s">進捗</span> Progress</button>
+    <button id="btn-ref" class="ghost" type="button"><span class="jp-s">フレーズ</span> Reference</button>
+    <button id="btn-new" class="ghost" type="button"><span class="jp-s">あたらしい</span> New<span class="hide-sm"> session</span></button>
+  </nav>
+</header>
+
+<main id="screen-start" class="start">
+  <section class="hero">
+    <p class="kicker">にほんご かいわ · A1</p>
+    <h2>Let’s have a short conversation in Japanese.</h2>
+    <p class="lede">Pick a mode. I’ll ask one question at a time from the 200-question bank, listen to your answer (voice or typing), reply simply, fix at most two things, and ask a follow-up that fits what you said.</p>
+    <div id="voice-status" class="voice-status"></div>
+  </section>
+
+  <section class="mode-grid" id="mode-grid" aria-label="Conversation modes"></section>
+
+  <section id="phone-card" class="phone-card" hidden aria-label="Open on your phone"></section>
+
+  <section class="start-bottom">
+    <div class="card settings-card">
+      <h3>How I should speak</h3>
+      <label class="row">
+        <span>Voice speed</span>
+        <input id="set-rate" type="range" min="0.6" max="1.1" step="0.05">
+        <output id="set-rate-out"></output>
+      </label>
+      <label class="row check">
+        <input id="set-autospeak" type="checkbox">
+        <span>Play each question aloud automatically</span>
+      </label>
+      <label class="row">
+        <span>Review / new mix</span>
+        <input id="set-ratio" type="range" min="0.4" max="0.9" step="0.05">
+        <output id="set-ratio-out"></output>
+      </label>
+      <label class="row">
+        <span>Show questions in</span>
+        <select id="set-script">
+          <option value="kanji">Kanji + kana reading</option>
+          <option value="kana">Kana first (kanji below)</option>
+        </select>
+      </label>
+      <div class="mic-set">
+        <label class="row">
+          <span>Microphone</span>
+          <select id="set-mic"><option value="">System default</option></select>
+        </label>
+        <div class="row mic-test-row">
+          <button id="mic-test" class="btn" type="button">🎤 Test microphone</button>
+          <span id="mic-test-out" class="fine"></span>
+        </div>
+        <div id="mic-meter" class="mic-meter" hidden><div id="mic-level" class="mic-level"></div></div>
+        <p class="fine">Speech recognition uses the system default input — set it in Windows Settings → System → Sound → Input. The test checks the selected device and shows its level.</p>
+      </div>
+      <p class="fine">No romaji anywhere — readings are always in kana.</p>
+    </div>
+    <div class="card overview-card" id="overview-card"></div>
+  </section>
+</main>
+
+<main id="screen-chat" class="chat-screen" hidden>
+  <div class="chat-head">
+    <div class="chat-head-left">
+      <span id="mode-chip" class="chip accent"></span>
+      <span id="turn-stat" class="head-stat"></span>
+    </div>
+    <div class="chat-head-right">
+      <button id="btn-home" class="ghost small" type="button" title="Back to the home screen (ends the session)">🏠 ホーム<span class="hide-sm"> Home</span></button>
+      <button id="btn-end" class="ghost small" type="button">End session</button>
+    </div>
+  </div>
+  <div id="chat" class="chat" aria-live="polite"></div>
+  <div class="composer-wrap">
+    <div id="chips" class="chips"></div>
+    <div class="helper" id="helper">
+      <button type="button" data-act="replay" title="Play the question again">▶ もういちど</button>
+      <button type="button" data-act="slow" title="Play slowly">🐢 ゆっくり</button>
+      <button type="button" data-act="reading" title="Show the kana reading">あ よみかた</button>
+      <button type="button" data-act="english" title="Show the English meaning">A English</button>
+      <button type="button" data-act="help" title="Say you don’t understand">？ わかりません</button>
+      <button type="button" data-act="dunno" title="I don’t know — show me a model answer and move on">🤷 I don’t know</button>
+      <button type="button" data-act="skip" title="Skip this question">つぎへ →</button>
+    </div>
+    <div class="composer">
+      <button id="mic" class="mic" type="button" title="Speak your answer (Japanese)">🎤</button>
+      <input id="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="にほんごで こたえてください…">
+      <button id="send" class="send" type="button" title="Send (Enter)">おくる →</button>
+    </div>
+    <div id="recnote" class="recnote"></div>
+  </div>
+</main>
+
+<aside id="drawer" class="drawer" hidden>
+  <div class="drawer-head">
+    <div class="tabs" id="drawer-tabs"></div>
+    <button id="drawer-close" class="ghost small" type="button">✕</button>
+  </div>
+  <div id="drawer-body" class="drawer-body"></div>
+</aside>
+<div id="scrim" class="scrim" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

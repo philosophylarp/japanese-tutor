@@ -1,0 +1,15 @@
+{
+  "name": "日本語 会話 — Japanese A1 conversation tutor",
+  "short_name": "日本語 会話",
+  "description": "Practise simple Japanese conversation: 200-question bank, offline tutor, listening and travel modes.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4efe4",
+  "theme_color": "#bf3b2b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

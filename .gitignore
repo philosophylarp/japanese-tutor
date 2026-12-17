@@ -1,0 +1,20 @@
+# build artifacts
+build/
+dist/
+__pycache__/
+*.pyc
+*.pyo
+
+# local secrets / generated certificates (created on first run)
+certs/
+*.pem
+*.key
+
+# built binary — attach to GitHub Releases (tools/build_exe.cmd rebuilds it)
+JapaneseTutor.exe
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

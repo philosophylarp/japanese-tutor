@@ -1,0 +1,1554 @@
+/* app.js — UI and session flow for the Japanese A1 Conversation Tutor */
+(function () {
+  'use strict';
+
+  var D = window.JT_DATA, E = window.JTE;
+  var STORE = 'jpTutor.v1';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  function todayStr(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function rnd(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+  var CATS = {};
+  D.categories.forEach(function (c) { CATS[c.id] = c; });
+  var PRIORITY = {
+    first_meetings: 0, school_studying: 1, family_home: 2, hobbies_entertainment: 3,
+    friends_social: 4, clarifying_classroom: 5, travel_places_directions: 6,
+    daily_life_time: 7, food_drink: 8, likes_opinions: 9
+  };
+
+  var INTRO_Q = {
+    id: 'INTRO', cat: 'first_meetings', jap: 'かんたんに じこしょうかいを してください。',
+    reading: 'かんたんに じこしょうかいを してください。',
+    english: 'Please introduce yourself briefly.', level: 'A1', skills: ['speaking']
+  };
+
+  /* ------------------------------------------------------------------ *
+   * Modes
+   * ------------------------------------------------------------------ */
+  var MODES = {
+    guided: {
+      name: 'Guided practice', jp: 'ガイド', reveal: 'after',
+      sub: 'See the Japanese, answer, then get the kana reading, English and up to two corrections.',
+      filter: function () { return true; }
+    },
+    listening: {
+      name: 'Listening first', jp: 'リスニング', reveal: 'hidden',
+      sub: 'Hear Japanese only. Answer by voice or typing — the text and reading appear after you answer.',
+      filter: function () { return true; }
+    },
+    school: {
+      name: 'School introduction', jp: 'がっこう', reveal: 'after', intro: true,
+      sub: 'Start with your self-introduction, then questions about school, family and hobbies — like meeting a Japanese student or teacher.',
+      filter: function (q) {
+        return ['first_meetings', 'school_studying', 'family_home', 'hobbies_entertainment', 'friends_social'].indexOf(q.cat) >= 0;
+      }
+    },
+    free: {
+      name: 'Free conversation', jp: 'フリートーク', reveal: 'hidden',
+      sub: 'Any topic, one question at a time, following up on whatever you say.',
+      filter: function () { return true; }
+    },
+    travel: {
+      name: 'Travel practice', jp: 'りょこう', reveal: 'after',
+      sub: 'Directions, stations, shops, restaurants, prices and asking for recommendations.',
+      filter: function (q) {
+        return q.cat === 'travel_places_directions' ||
+          /レストラン|いくら|ください|注文|買え|おすすめ|駅|電車|バス|コンビニ|切符|場所|道|まっすぐ|曲がり|トイレ/.test(q.jap);
+      }
+    },
+    review: {
+      name: 'Review mistakes', jp: 'ふくしゅう', reveal: 'after',
+      sub: 'Only questions you got wrong, needed help with, or have not answered cleanly yet.',
+      filter: function () { return true; }
+    }
+  };
+  var MODE_ORDER = ['guided', 'listening', 'school', 'free', 'travel', 'review'];
+
+  /* ------------------------------------------------------------------ *
+   * Save data
+   * ------------------------------------------------------------------ */
+  function defaultSave() {
+    return {
+      v: 1,
+      settings: { mode: 'guided', rate: 0.85, autoSpeak: true, reviewRatio: 0.7, script: 'kanji', micId: '' },
+      progress: {}, recent: [], probeRecent: [],
+      totals: { turns: 0, askbacks: 0, sessions: 0 },
+      daily: {}, sessions: []
+    };
+  }
+  var save = defaultSave();
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE);
+      if (!raw) return;
+      var s = JSON.parse(raw);
+      if (!s || s.v !== 1) return;
+      save = Object.assign(defaultSave(), s);
+      save.settings = Object.assign(defaultSave().settings, s.settings || {});
+      save.totals = Object.assign({ turns: 0, askbacks: 0, sessions: 0 }, s.totals || {});
+    } catch (e) { console.warn('load failed', e); }
+  }
+  function persist() { try { localStorage.setItem(STORE, JSON.stringify(save)); } catch (e) { /* private mode */ } }
+  function peek(id) { return save.progress[id]; }
+  function pg(id) {
+    if (!save.progress[id]) {
+      save.progress[id] = { n: 0, ok: 0, fixed: 0, bad: 0, conf: 2, errors: {}, helped: 0, last: null, lastAsked: 0 };
+    }
+    return save.progress[id];
+  }
+  function confLabel(c) {
+    if (c >= 5) return 'Strong';
+    if (c >= 3) return 'Getting there';
+    if (c >= 2) return 'Practised';
+    return 'Needs work';
+  }
+  function poolFor(modeId, excludeAsked) {
+    if (modeId === 'review') {
+      var rev = D.questions.filter(function (q) {
+        var p = peek(q.id);
+        return p && p.n > 0 && (p.conf < 3 || (p.fixed > 0 && p.ok === 0) || p.bad > p.ok);
+      });
+      if (!rev.length) {
+        rev = D.questions.filter(function (q) { var p = peek(q.id); return p && p.n > 0; })
+          .sort(function (a, b) { return peek(a.id).conf - peek(b.id).conf; }).slice(0, 12);
+      }
+      if (S && S.scope) rev = rev.filter(function (q) { return S.scope.indexOf(q.id) >= 0; });
+      return rev;
+    }
+    return D.questions.filter(MODES[modeId].filter);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Runtime state
+   * ------------------------------------------------------------------ */
+  var S = null;          // session
+  var cur = null;        // current question state
+  var messages = [];
+  var msgSeq = 1;
+  var pendingAskBack = null; // {suggestions:[], tries:0}
+  var drawerTab = 'progress';
+
+  /* ------------------------------------------------------------------ *
+   * Speech: TTS
+   * ------------------------------------------------------------------ */
+  var synth = ('speechSynthesis' in window) ? window.speechSynthesis : null;
+  var voices = [];
+
+  function refreshVoices() {
+    if (!synth) { updateVoiceStatus(); return; }
+    try { voices = synth.getVoices() || []; } catch (e) { voices = []; }
+    updateVoiceStatus();
+  }
+  function jaVoice() {
+    var js = voices.filter(function (v) { return /^ja\b|^ja[-_]/i.test(v.lang || ''); });
+    if (!js.length) return null;
+    var pref = ['Google 日本語', 'Nanami', 'Haruka', 'Ayumi', 'Kyoko', 'Otoya', 'Ichiro', 'Microsoft'];
+    for (var i = 0; i < pref.length; i++) {
+      for (var k = 0; k < js.length; k++) if (js[k].name.indexOf(pref[i]) >= 0) return js[k];
+    }
+    return js[0];
+  }
+  function speakText(text, rate) {
+    if (!synth || !text) return;
+    var clean = String(text).replace(/［[^］]*］/g, 'なにか').replace(/\[[^\]]*\]/g, 'なにか');
+    try {
+      synth.cancel();
+      var u = new SpeechSynthesisUtterance(clean);
+      u.lang = 'ja-JP';
+      var v = jaVoice();
+      if (v) u.voice = v;
+      u.rate = rate || save.settings.rate || 0.85;
+      u.pitch = 1;
+      synth.speak(u);
+    } catch (e) { /* ignore */ }
+  }
+  function updateVoiceStatus() {
+    var box = $('#voice-status');
+    if (!box) return;
+    if (!synth) {
+      box.className = 'voice-status warn';
+      box.textContent = 'This browser has no speech synthesis — text still works, but audio is unavailable. Chrome or Edge on Windows/Mac is recommended.';
+      return;
+    }
+    var v = jaVoice();
+    if (v) {
+      box.className = 'voice-status';
+      box.textContent = 'Audio voice: ' + v.name + ' · ' + v.lang + ' · speed ' + Number(save.settings.rate).toFixed(2).replace(/0$/, '');
+    } else {
+      box.className = 'voice-status warn';
+      box.textContent = 'No Japanese voice found yet. Windows: Settings → Time & language → Speech → Add voices → 日本語 (Japanese), then reload. You can still type every answer.';
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Speech: STT
+   * ------------------------------------------------------------------ */
+  var rec = null, recActive = false, recFinal = '';
+  function startMic() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      setRecNote('Speech recognition is not available in this browser. Chrome or Edge supports the microphone; typing always works.', true);
+      return;
+    }
+    if (recActive) { try { rec.stop(); } catch (e) {} return; }
+    try {
+      rec = new SR();
+      rec.lang = 'ja-JP';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      recFinal = '';
+      rec.onresult = function (ev) {
+        var interim = '';
+        for (var i = ev.resultIndex; i < ev.results.length; i++) {
+          var t = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) recFinal += t; else interim += t;
+        }
+        $('#input').value = (recFinal + interim).trim();
+        if (interim) setRecNote('きいています… ' + interim);
+      };
+      rec.onerror = function (ev) {
+        recActive = false; updateMicUI();
+        var msg = {
+          'not-allowed': 'Microphone permission was blocked. Allow the mic for this page (or open the app with Start Japanese Tutor.cmd, which serves it from localhost) and try again.',
+          'service-not-allowed': 'The browser speech service is unavailable. Check that this page is allowed to use the microphone, or type your answer.',
+          'no-speech': 'I didn’t hear anything. Tap the mic and speak a little louder, or type your answer.',
+          'audio-capture': 'No microphone was found. Type your answer instead.',
+          'network': 'Speech recognition needs a (brief) network connection in Chrome. Type your answer instead.'
+        }[ev.error];
+        setRecNote(msg || ('Speech recognition error: ' + ev.error + '. You can type your answer instead.'), true);
+      };
+      rec.onend = function () {
+        recActive = false; updateMicUI();
+        var finalText = ($('#input').value || '').trim();
+        if (finalText) {
+          setRecNote('Recognised: 「' + finalText + '」 — check it, fix it if needed, then press おくる. (Speech recognition is not always right.)');
+        }
+      };
+      rec.start();
+      recActive = true; updateMicUI();
+      setRecNote('Listening… speak Japanese, then pause.');
+    } catch (e) {
+      recActive = false; updateMicUI();
+      setRecNote('Could not start the microphone: ' + (e && e.message ? e.message : e), true);
+    }
+  }
+  function updateMicUI() {
+    var b = $('#mic');
+    if (!b) return;
+    b.classList.toggle('rec', recActive);
+    b.textContent = recActive ? '■' : '🎤';
+    b.title = recActive ? 'Stop listening' : 'Speak your answer (Japanese)';
+  }
+  function setRecNote(text, warn) {
+    var n = $('#recnote');
+    if (!n) return;
+    n.className = 'recnote' + (warn ? ' warn' : '');
+    n.textContent = text || '';
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Chat rendering
+   * ------------------------------------------------------------------ */
+  function metaHtml(q, script) {
+    var cat = CATS[q.cat] || { name: '', jap: '' };
+    return '<div class="q-meta"><span class="qid"' + (q.id === 'INTRO' ? ' title="Self-introduction"' : '') + '>' + (q.id === 'INTRO' ? 'じこしょうかい' : '#' + esc(q.id)) + '</span>' +
+      '<span class="dot">·</span><span>' + esc(cat.name) + '</span>' +
+      '<span class="dot">·</span><span>' + esc(q.level === 'A1_stretch' ? 'A1 stretch' : 'A1') + '</span>' +
+      '<button type="button" class="speak-btn" data-act="replay" title="Play this question">▶ きく</button>' +
+      '<button type="button" class="speak-btn" data-act="flip" title="Toggle kana / kanji">' + (script === 'kana' ? 'かんじで' : 'かなで') + '</button></div>';
+  }
+
+  /* Hover-to-translate: wrap known vocabulary words in the Japanese text with a tooltip
+     (reading + English meaning). Built from the 100-word core vocabulary in the pack. */
+  var GLOSS = null, GLOSS_KEYS = null;
+  function buildGloss() {
+    if (GLOSS) return;
+    GLOSS = {};
+    var add = function (k, v) { if (k && k.length >= 2 && !(k in GLOSS)) GLOSS[k] = v; };
+    D.vocab.forEach(function (v) {
+      var j = String(v.jap || '');
+      if (!/[\u4e00-\u9faf]/.test(j)) return;
+      var entry = { reading: v.reading, meaning: v.meaning };
+      add(j, entry);
+      var stem = j.replace(/[ぁ-ん]+$/, '');
+      if (stem !== j && stem.length >= 2) add(stem, entry);
+    });
+    GLOSS_KEYS = Object.keys(GLOSS).sort(function (a, b) { return b.length - a.length; });
+  }
+  function glossHtml(text) {
+    text = String(text == null ? '' : text);
+    buildGloss();
+    var out = '', i = 0;
+    while (i < text.length) {
+      var hit = null;
+      for (var k = 0; k < GLOSS_KEYS.length; k++) {
+        var key = GLOSS_KEYS[k];
+        if (text.substr(i, key.length) === key) { hit = key; break; }
+      }
+      if (hit) {
+        var g = GLOSS[hit];
+        out += '<span class="gl" title="' + esc(g.reading + ' — ' + g.meaning) + '">' + esc(hit) + '</span>';
+        i += hit.length;
+      } else {
+        out += esc(text.charAt(i));
+        i++;
+      }
+    }
+    return out;
+  }
+
+  function blockHtml(b, m) {
+    var rv = m.reveal || { jp: true, reading: true, english: false };
+    var kana = !!(m.qcard && m.script === 'kana' && b.reading && b.reading !== b.jp);
+    var big = kana ? b.reading : b.jp;
+    var sub = kana ? b.jp : b.reading;
+    var html = '';
+    if (m.qcard) html += metaHtml(m.q, m.script);
+    if (big) {
+      if (m.qcard && !rv.jp) {
+        html += '<div class="jp-big jp-hidden">🎧 リスニング<span>Listen first, then answer. Press 「あ よみかた」 if you need the reading.</span></div>';
+      } else {
+        var tAttr = (m.qcard && b.english && rv.english) ? ' title="' + esc(b.english) + '"' : '';
+        html += '<div class="jp-big"' + tAttr + '>' + glossHtml(big) + '</div>';
+      }
+    }
+    if (sub) {
+      if (m.qcard && !rv.reading) html += '<div class="reading locked">' + (kana ? 'かんじ' : 'よみかた') + ' — hidden until you answer</div>';
+      else html += '<div class="reading' + (kana ? ' kanji' : '') + '">' + esc(sub) + '</div>';
+    }
+    if (b.english) {
+      if (rv.english) html += '<div class="english">' + esc(b.english) + '</div>';
+      else if (m.qcard) html += '<div class="english locked">English — hidden until you answer</div>';
+    }
+    return html;
+  }
+
+  function msgHtml(m) {
+    if (m.role === 'learner') {
+      return '<div class="msg learner"><div class="learner-text">' + esc(m.text) + '</div>' +
+        '<div class="via">' + (m.via === 'mic' ? '🎤 recognised' : (m.via === 'chip' ? 'question picked' : '⌨ typed')) + '</div></div>';
+    }
+    if (m.role === 'feedback') {
+      return '<div class="msg feedback">' +
+        '<div class="fb-row"><div class="fb-label">You said</div><div class="fb-said">' + esc(m.said) + '</div></div>' +
+        '<div class="fb-row"><div class="fb-label">More natural</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
+        '<div class="fb-row"><div class="fb-label">Why</div><div class="fb-why">' + esc(m.why) + '</div></div></div>';
+    }
+    if (m.role === 'tip') return '<div class="msg tip"><span aria-hidden="true">💡</span><div>' + esc(m.text) + '</div></div>';
+    if (m.role === 'note') return '<div class="msg note"><div>' + esc(m.text) + '</div></div>';
+    if (m.role === 'system') return '<div class="msg system">' + esc(m.text) + '</div>';
+    if (m.role === 'checklist') {
+      var items = m.found.map(function (it) {
+        return '<div class="cl-item have"><span class="tick">✓</span><span>' + esc(it.hint) + ' <small>' + esc(it.label) + '</small></span></div>';
+      }).concat(m.missing.map(function (it) {
+        return '<div class="cl-item miss"><span class="tick">·</span><span>' + esc(it.hint) + ' <small>' + esc(it.label) + '</small></span></div>';
+      })).join('');
+      return '<div class="msg checklist"><h4>Your self-introduction — what I heard</h4>' + items +
+        '<div class="cl-hint">Fill in the dotted lines for a fuller introduction. A short version is fine too.</div></div>';
+    }
+    if (m.role === 'summary') {
+      var rows = m.items.filter(function (it) { return it.note; }).map(function (it) {
+        return '<li><span class="jp">' + esc(it.jap) + '</span> — ' + esc(it.note) + '</li>';
+      }).join('');
+      return '<div class="msg summary"><h3>おつかれさま！ Session finished</h3>' +
+        '<div class="s-stats">' +
+        '<div class="s-stat"><b>' + m.items.length + '</b><span>answers</span></div>' +
+        '<div class="s-stat"><b>' + m.clean + '</b><span>clean</span></div>' +
+        '<div class="s-stat"><b>' + m.fixed + '</b><span>with a fix</span></div>' +
+        '<div class="s-stat"><b>' + m.helped + '</b><span>needed help</span></div></div>' +
+        (rows ? '<div class="fb-label">Things to look at again</div><ul>' + rows + '</ul>' : '<p class="fine">No corrections this time — nice.</p>') +
+        '<div class="s-actions"><button type="button" class="btn primary" data-action="again">New session</button>' +
+        (m.fixed + m.helped > 0 ? '<button type="button" class="btn" data-action="review">Practise what I missed</button>' : '') +
+        '</div></div>';
+    }
+    // tutor
+    var inner = '';
+    (m.blocks || []).forEach(function (b, i) {
+      inner += (i > 0 ? '<div class="block">' : '<div class="block">') + blockHtml(b, m) + '</div>';
+    });
+    return '<div class="msg tutor' + (m.qcard ? ' qcard' : '') + '">' + inner + '</div>';
+  }
+
+  function renderChat() {
+    var chat = $('#chat');
+    if (!chat) return;
+    chat.innerHTML = messages.map(msgHtml).join('');
+    chat.scrollTop = chat.scrollHeight;
+  }
+  function pushMsg(m) { m.id = msgSeq++; messages.push(m); return m; }
+  function scrollDown() {
+    var chat = $('#chat');
+    if (chat) chat.scrollTop = chat.scrollHeight;
+  }
+  function lastTutorMsg() {
+    for (var i = messages.length - 1; i >= 0; i--) if (messages[i].role === 'tutor') return messages[i];
+    return null;
+  }
+  function findMsg(id) {
+    for (var i = 0; i < messages.length; i++) if (messages[i].id === id) return messages[i];
+    return null;
+  }
+  function setReveal(msgId, part) {
+    var m = findMsg(msgId);
+    if (!m) return;
+    m.reveal = m.reveal || { jp: true, reading: true, english: false };
+    m.reveal[part] = true;
+    renderChat();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Tutor reply helpers
+   * ------------------------------------------------------------------ */
+  var ACKS_GOOD = [
+    { jp: 'いいですね！', reading: 'いいですね！', english: 'Nice!' },
+    { jp: 'なるほど。いいですね。', reading: 'なるほど。いいですね。', english: 'I see — nice.' },
+    { jp: 'そうですか。いいですね！', reading: 'そうですか。いいですね！', english: 'Oh, nice!' },
+    { jp: 'じょうずですね！', reading: 'じょうずですね！', english: 'That’s good!' },
+    { jp: 'いいこたえですね。', reading: 'いいこたえですね。', english: 'Good answer.' }
+  ];
+  var ACKS_FIX = [
+    { jp: 'なるほど。', reading: 'なるほど。', english: 'I see.' },
+    { jp: 'そうですか。なるほど。', reading: 'そうですか。なるほど。', english: 'I see — good to know.' }
+  ];
+  var ACKS_LOW = [
+    { jp: 'そうですか。', reading: 'そうですか。', english: 'I see.' },
+    { jp: 'うーん。むずかしいですか。', reading: 'うーん。むずかしいですか。', english: 'Hmm — is it difficult?' }
+  ];
+  var lastAckJp = '';
+  function ackBlock(kind) {
+    var list = (kind === 'good' ? ACKS_GOOD : (kind === 'fix' ? ACKS_FIX : ACKS_LOW)).filter(function (a) { return a.jp !== lastAckJp; });
+    var pick = rnd(list.length ? list : ACKS_GOOD);
+    lastAckJp = pick.jp;
+    return pick;
+  }
+  function tutorReply(blocks, opts) {
+    opts = opts || {};
+    var m = pushMsg({
+      role: 'tutor', blocks: blocks, qcard: false, q: opts.q || null,
+      reveal: { jp: true, reading: opts.showReading !== false, english: !!opts.showEnglish }
+    });
+    renderChat();
+    return m;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Question selection
+   * ------------------------------------------------------------------ */
+  function recentIdsSet() {
+    var s = {};
+    (save.recent || []).slice(0, 14).forEach(function (id) { s[id] = 1; });
+    return s;
+  }
+  function lastCats() {
+    if (!S) return [];
+    return S.askedList.slice(-2).map(function (id) { return id === 'INTRO' ? 'first_meetings' : (E.QBYID[id] ? E.QBYID[id].cat : ''); });
+  }
+  function revScore(q) {
+    var p = pg(q.id);
+    var days = p.last ? Math.max(0, (Date.now() - new Date(p.last + 'T00:00:00').getTime()) / 86400000) : 3;
+    var s = (5 - p.conf) * 1.2 + Math.min(days, 10) * 0.18 + (p.fixed > 0 ? 0.6 : 0) + (p.helped > 0 ? 0.3 : 0) + (p.bad > p.ok ? 0.8 : 0);
+    if (lastCats().indexOf(q.cat) >= 0) s -= 1.2;
+    return s + Math.random() * 0.7;
+  }
+  function newScore(q) {
+    var s = (PRIORITY[q.cat] != null ? PRIORITY[q.cat] : 5) * 1.0 + (q.level === 'A1_stretch' ? 1.6 : 0) + Math.random() * 1.4;
+    if (lastCats().indexOf(q.cat) >= 0) s += 1.6;
+    return s;
+  }
+  function pickNext() {
+    var pool = poolFor(S.mode);
+    if (!pool.length) return null;
+    var fresh = pool.filter(function (q) { return !S.asked[q.id]; });
+    if (!fresh.length) {
+      // allow a second pass through a small pool, but never re-ask the question just answered
+      if (pool.length > 1 && S.askedList.length < 6) {
+        var lastId = S.askedList[S.askedList.length - 1];
+        fresh = pool.filter(function (q) { return q.id !== lastId; });
+      }
+      if (!fresh.length) return null;
+    }
+    var recent = recentIdsSet();
+    var cooled = fresh.filter(function (q) { return !recent[q.id]; });
+    if (cooled.length) fresh = cooled;
+    var rev = fresh.filter(function (q) { var p = peek(q.id); return p && p.n > 0; });
+    var neu = fresh.filter(function (q) { var p = peek(q.id); return !p || p.n === 0; });
+    var preferReview = (S.mode === 'review' && rev.length) ||
+      (rev.length > 0 && (neu.length === 0 || Math.random() < save.settings.reviewRatio));
+    var list = preferReview ? rev : (neu.length ? neu : rev);
+    if (!list.length) return null;
+    if (preferReview) {
+      list = list.slice().sort(function (a, b) { return revScore(b) - revScore(a); });
+      var topN = Math.max(1, Math.ceil(list.length * 0.35));
+      return list[Math.floor(Math.random() * Math.min(topN, list.length))];
+    }
+    list = list.slice().sort(function (a, b) { return newScore(a) - newScore(b); });
+    return list[0];
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Session flow
+   * ------------------------------------------------------------------ */
+  function startSession(modeId, scope) {
+    modeId = MODES[modeId] ? modeId : 'guided';
+    S = {
+      mode: modeId, scope: scope || null, asked: {}, askedList: [], turns: 0, askbacks: 0, sinceAsk: 0,
+      items: [], corrections: 0, helped: 0, clean: 0, startedAt: Date.now(), probes: {}, ended: false,
+      mistakeIds: {}
+    };
+    save.settings.mode = modeId;
+    save.totals.sessions++;
+    persist();
+    messages = []; msgSeq = 1; cur = null; pendingAskBack = null; drawerTab = 'progress';
+
+    $('#screen-start').hidden = true;
+    $('#screen-chat').hidden = false;
+    $('#mode-chip').textContent = MODES[modeId].jp + ' · ' + MODES[modeId].name;
+    $('#chips').innerHTML = '';
+    setRecNote('');
+    updateTurnStat();
+    renderChat();
+    closeDrawer();
+    $('#input').focus();
+
+    pushMsg({ role: 'system', text: 'New session · ' + MODES[modeId].name + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+    renderChat();
+    tutorReply([
+      { jp: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', reading: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', english: 'Hello! I’m Sakura. Let’s practise together.' }
+    ], { showEnglish: true });
+
+    if (MODES[modeId].intro) askQuestion(INTRO_Q);
+    else nextQuestion();
+  }
+
+  function updateTurnStat() {
+    var el = $('#turn-stat');
+    if (!el || !S) return;
+    el.textContent = S.turns + (S.turns === 1 ? ' answer' : ' answers') + (S.askbacks ? ' · ' + S.askbacks + ' asked back' : '');
+  }
+
+  function askQuestion(q) {
+    if (!S || S.ended) return;
+    var rv = { jp: MODES[S.mode].reveal !== 'hidden' || q.id === 'INTRO', reading: false, english: false };
+    var m = pushMsg({ role: 'tutor', blocks: [{ jp: q.jap, reading: q.reading, english: q.english }], qcard: true, q: q, reveal: rv, script: save.settings.script });
+    cur = { q: q, msgId: m.id, helped: 0, assisted: false, attempts: 0, answered: false };
+    S.asked[q.id] = 1;
+    S.askedList.push(q.id);
+    if (q.id !== 'INTRO') pg(q.id).lastAsked = Date.now();
+    renderChat();
+    updateHelperState();
+    if (save.settings.autoSpeak) speakText(q.jap);
+  }
+
+  function nextQuestion() {
+    if (!S || S.ended) return;
+    var q = pickNext();
+    if (!q) { endSession(true); return; }
+    askQuestion(q);
+  }
+
+  function acceptInput() {
+    return S && !S.ended;
+  }
+
+  function updateHelperState() {
+    var awaiting = !!(cur && !cur.answered && !pendingAskBack && acceptInput());
+    $$('#helper button').forEach(function (b) {
+      var act = b.getAttribute('data-act');
+      var always = (act === 'replay' || act === 'slow' || act === 'english' || act === 'reading');
+      b.disabled = !acceptInput() || (!awaiting && !always);
+    });
+    $('#send').disabled = !acceptInput();
+    $('#input').disabled = !acceptInput();
+    $('#mic').disabled = !acceptInput();
+  }
+
+  /* ---------- handling learner answers ---------- */
+  function submit(text, via) {
+    if (!acceptInput()) return;
+    text = String(text || '').trim();
+    if (!text) return;
+    if (text.length > 300) text = text.slice(0, 300);
+
+    pushMsg({ role: 'learner', text: text, via: via || 'text' });
+    $('#input').value = '';
+    setRecNote('');
+    renderChat();
+
+    if (pendingAskBack) { handleAskBack(text); return; }
+    if (!cur || cur.answered) { renderChat(); return; }
+    if (cur.q.id === 'INTRO') { handleIntroAnswer(text); return; }
+    handleAnswer(text);
+  }
+
+  function handleAnswer(text) {
+    var q = cur.q;
+    var a = E.analyze(q, text);
+    cur.attempts++;
+    var msg = findMsg(cur.msgId);
+
+    // ---- answered in English / romaji ----
+    if (a.kind === 'english') {
+      cur.assisted = true;
+      if (msg) { msg.reveal.reading = true; msg.reveal.english = true; }
+      var m = E.modelAnswer(q);
+      tutorReply([
+        { jp: 'あ、英語ですね。日本語で 言ってみましょう。', reading: 'あ、えいごですね。にほんごで いってみましょう。', english: 'Ah, English! Let’s try it in Japanese.' },
+        { jp: m.jap, reading: null, english: 'Model answer — change it for your own details.' }
+      ], { showEnglish: true, q: q });
+      pushMsg({ role: 'note', text: 'Take your time, then answer again in Japanese. Press 「つぎへ」 if you want to move on.' });
+      renderChat(); updateHelperState();
+      $('#input').focus();
+      return;
+    }
+
+    // ---- just a number ----
+    if (a.kind === 'number') {
+      var mm = E.modelAnswer(q);
+      var filled = mm.jap.replace('［すうじ］', text).replace('［とし］', text).replace('［かず］', text);
+      tutorReply([
+        { jp: 'いいですね。文で 言ってみましょう。', reading: 'いいですね。ぶんで いってみましょう。', english: 'Good — now try it as a full sentence.' },
+        { jp: filled, reading: null, english: 'Model sentence.' }
+      ], { showEnglish: true, q: q });
+      renderChat(); updateHelperState();
+      $('#input').focus();
+      return;
+    }
+
+    // ---- Japanese answer ----
+    cur.answered = true;
+    cur.assisted = cur.assisted || cur.helped > 0;
+    if (msg) { msg.reveal.jp = true; msg.reveal.reading = true; msg.reveal.english = true; }
+
+    recordResult(q, a, cur);
+    S.turns++; S.sinceAsk++;
+    countDaily();
+    updateTurnStat();
+
+    var blocks = [];
+    var ackKind = a.corrections.length ? 'fix' : (a.quality >= 3 ? 'good' : 'low');
+    blocks.push(ackBlock(ackKind));
+
+    // messages that come right after the acknowledgement, in this order
+    var after = [];
+    var item = { qid: q.id, jap: q.jap, en: q.english, note: '', quality: a.quality };
+    if (a.corrections.length) {
+      S.corrections++;
+      S.mistakeIds[q.id] = 1;
+      item.note = 'fix: ' + a.corrections[0].natural;
+      after.push({ role: 'feedback', said: a.corrections[0].said, natural: a.corrections[0].natural, why: a.corrections[0].why });
+    }
+    if (cur.helped > 0) { S.helped++; item.note = item.note || 'needed help'; }
+    if (!a.corrections.length && a.quality >= 3) S.clean++;
+    if (q.id === 'INTRO' && a.intro) {
+      after.push({ role: 'checklist', found: a.intro.found, missing: a.intro.missing });
+      item.note = item.note || (a.intro.missing.length ? 'add: ' + a.intro.missing.slice(0, 2).map(function (x) { return x.label; }).join(', ') : 'good self-introduction');
+      save.intro = { found: Math.max(save.intro ? save.intro.found : 0, a.intro.found.length), at: Date.now() };
+      persist();
+    }
+    a.tips.forEach(function (t) { after.push({ role: 'tip', text: t }); });
+    a.notes.forEach(function (t) { after.push({ role: 'note', text: t }); });
+    S.items.push(item);
+
+    tutorReply(blocks, { showEnglish: false, q: q });
+    after.forEach(function (mdef) { pushMsg(mdef); });
+    renderChat();
+
+    // ---- decide what comes next ----
+    // 1) every 4 answers, invite the learner to ask me something
+    if (save.settings.mode !== 'review' && S.sinceAsk >= 4 && S.turns >= 3) {
+      openAskBack(a.topics, q.cat);
+      return;
+    }
+    // 2) related follow-up
+    var fu = E.pickFollowup(q, a, {
+      asked: S.asked, recent: recentIdsSet(), allowed: MODES[S.mode].filter,
+      usedProbes: S.probes, rng: Math.random
+    });
+    if (fu && fu.q) { askQuestion(fu.q); updateHelperState(); return; }
+    if (fu && fu.probe) {
+      S.probes[fu.probe.key] = 1;
+      if (Object.keys(S.probes).length > 6) { S.probes = {}; S.probes[fu.probe.key] = 1; }
+      followUpProbe(fu.probe);
+      return;
+    }
+    // 3) brand-new question
+    nextQuestion();
+    updateHelperState();
+  }
+
+  function followUpProbe(p) {
+    if (!S || S.ended) return;
+    var q = { id: 'PROBE-' + p.key, cat: cur && cur.q ? cur.q.cat : 'hobbies_entertainment', jap: p.jap, reading: p.reading, english: p.english, level: 'A1', skills: ['speaking'], probe: true };
+    cur = { q: q, msgId: null, helped: 0, assisted: false, attempts: 0, answered: false, isProbe: true };
+    var m = pushMsg({ role: 'tutor', blocks: [{ jp: p.jap, reading: p.reading, english: p.english }], qcard: true, q: q, reveal: { jp: true, reading: false, english: false }, script: save.settings.script });
+    cur.msgId = m.id;
+    renderChat(); updateHelperState();
+    if (save.settings.autoSpeak) speakText(p.jap);
+  }
+
+  function recordResult(q, a, c) {
+    if (!q || q.probe || q.id === 'INTRO') return;
+    var p = pg(q.id);
+    p.n++; p.last = todayStr();
+    if (a.corrections.length) {
+      p.fixed++;
+      (a.ruleIds || []).forEach(function (r) { p.errors[r] = (p.errors[r] || 0) + 1; });
+    }
+    if (c && c.helped > 0) p.helped++;
+    if (a.quality >= 3 && !a.corrections.length) {
+      p.ok++;
+      if (!c || (!c.assisted && c.helped === 0)) p.conf = Math.min(5, p.conf + 1);
+      else p.conf = Math.min(Math.max(p.conf, 2), 3);
+    } else if (a.quality <= 1) {
+      p.bad++; p.conf = Math.max(0, p.conf - 1);
+    } else if (a.corrections.length) {
+      p.conf = Math.max(1, Math.min(p.conf, 3));
+    }
+    save.recent.unshift(q.id);
+    save.recent = save.recent.filter(function (v, i, arr) { return arr.indexOf(v) === i; }).slice(0, 30);
+    save.totals.turns++;
+    persist();
+  }
+
+  function countDaily() {
+    var d = todayStr();
+    if (!save.daily[d]) save.daily[d] = { turns: 0 };
+    save.daily[d].turns++;
+    persist();
+  }
+
+  /* ---------- self-introduction pseudo question ---------- */
+  function handleIntroAnswer(text) {
+    var a = E.analyze(INTRO_Q, text);
+    var msg = findMsg(cur.msgId);
+
+    if (a.kind === 'english') {
+      cur.assisted = true;
+      if (msg) { msg.reveal.reading = true; msg.reveal.english = true; }
+      tutorReply([
+        { jp: 'あ、英語ですね。日本語で じこしょうかいを してみましょう。', reading: 'あ、えいごですね。にほんごで じこしょうかいを してみましょう。', english: 'Ah, English! Let’s try the introduction in Japanese.' },
+        { jp: D.intro.full.join(' '), reading: D.intro.reading.join(' '), english: 'Use this template with your own details.' }
+      ], { showEnglish: true, q: INTRO_Q });
+      pushMsg({ role: 'note', text: 'Write it in Japanese (use the じこしょうかい tab in Reference if you need the template), or press 「つぎへ」 to skip.' });
+      renderChat(); updateHelperState();
+      $('#input').focus();
+      return;
+    }
+
+    cur.answered = true;
+    if (msg) { msg.reveal.reading = true; msg.reveal.english = true; }
+    S.turns++; S.sinceAsk++;
+    countDaily();
+    updateTurnStat();
+    var blocks = [ackBlock(a.quality >= 3 ? 'good' : (a.corrections.length ? 'fix' : 'low'))];
+    var after = [];
+    if (a.corrections.length) {
+      S.corrections++; S.mistakeIds[INTRO_Q.id] = 1;
+      after.push({ role: 'feedback', said: a.corrections[0].said, natural: a.corrections[0].natural, why: a.corrections[0].why });
+    }
+    if (a.intro) {
+      after.push({ role: 'checklist', found: a.intro.found, missing: a.intro.missing });
+      save.intro = { found: Math.max(save.intro ? save.intro.found : 0, a.intro.found.length), at: Date.now() };
+      persist();
+    }
+    a.tips.forEach(function (t) { after.push({ role: 'tip', text: t }); });
+    S.items.push({
+      qid: 'INTRO', jap: 'じこしょうかい', en: 'Introduce yourself',
+      note: (a.intro && a.intro.missing.length ? 'add: ' + a.intro.missing.slice(0, 2).map(function (x) { return x.label; }).join(', ') : 'good self-introduction'),
+      quality: a.quality
+    });
+    if (a.quality >= 3) S.clean++;
+    tutorReply(blocks, { q: INTRO_Q });
+    after.forEach(function (mdef) { pushMsg(mdef); });
+    renderChat();
+    nextQuestion();
+    updateHelperState();
+  }
+
+  /* ---------- asking the tutor a question ---------- */
+  function openAskBack(topics, cat) {
+    S.sinceAsk = 0;
+    var exclude = Object.keys(S.asked);
+    var sug = E.askBackSuggestions(topics, cat, exclude);
+    if (!sug.length) { sug = E.askBackSuggestions(topics, cat, []); }
+    pendingAskBack = { suggestions: sug, tries: 0 };
+    tutorReply([
+      { jp: 'ところで、わたしに しつもんが ありますか。', reading: 'ところで、わたしに しつもんが ありますか。', english: 'By the way — do you have a question for me?' }
+    ], { showReading: true });
+    renderChips();
+    updateHelperState();
+    $('#input').placeholder = 'わたしに しつもんして ください…';
+    $('#input').focus();
+  }
+  function renderChips() {
+    var box = $('#chips');
+    if (!pendingAskBack) { box.innerHTML = ''; return; }
+    var html = '<div class="chips-label">しつもんを えらぶ (pick a question to ask me) — or write your own</div>';
+    pendingAskBack.suggestions.forEach(function (q) {
+      html += '<button type="button" class="chip-btn" data-chip="' + esc(q.jap) + '">' + esc(q.jap) + '<span class="en">' + esc(q.english) + '</span></button>';
+    });
+    box.innerHTML = html;
+  }
+  function handleAskBack(text) {
+    var q = E.matchQuestion(text);
+    var ans = q ? E.personaAnswer(q) : null;
+    if (ans) {
+      S.askbacks++; save.totals.askbacks++;
+      var blocks = [
+        { jp: 'いいしつもんですね！', reading: 'いいしつもんですね！', english: 'Good question!' },
+        { jp: ans.jap, reading: null, english: null }
+      ];
+      if (q) blocks[1].english = q.english.replace('?', '') + ' → (my answer)';
+      pendingAskBack = null;
+      renderChips();
+      $('#input').placeholder = 'にほんごで こたえてください…';
+      tutorReply(blocks, { q: q, showEnglish: true });
+      updateTurnStat();
+      renderChat();
+      nextQuestion();
+      updateHelperState();
+      return;
+    }
+    if (q && !ans) {
+      pendingAskBack.tries++;
+      tutorReply([
+        { jp: 'いいしつもんですね。でも、ごめんなさい、その しつもんの こたえは まだ わかりません。', reading: 'いいしつもんですね。でも、ごめんなさい、その しつもんの こたえは まだ わかりません。', english: 'Good question — but sorry, I don’t have a reliable answer for that one yet. Try one of these:' }
+      ], { showEnglish: true });
+    } else {
+      pendingAskBack.tries++;
+      tutorReply([
+        { jp: 'うーん、よく わかりませんでした。みじかい ぶんで、もう いちど おねがいします。', reading: 'うーん、よく わかりませんでした。みじかい ぶんで、もう いちど おねがいします。', english: 'Hmm, I didn’t catch that. Try again as a short question — or pick one below.' }
+      ], { showEnglish: true });
+    }
+    if (pendingAskBack.tries >= 2) {
+      pendingAskBack = null;
+      renderChips();
+      $('#input').placeholder = 'にほんごで こたえてください…';
+      nextQuestion();
+    } else {
+      pendingAskBack.suggestions = pendingAskBack.suggestions.slice(0, 3);
+      renderChips();
+    }
+    updateHelperState();
+    $('#input').focus();
+  }
+
+  /* ---------- help ladder (わかりません) ---------- */
+  function pressHelp() {
+    if (!acceptInput() || !cur || cur.answered || pendingAskBack) return;
+    var q = cur.q;
+    cur.helped++;
+    cur.assisted = true;
+    pushMsg({ role: 'learner', text: 'わかりません。', via: 'text' });
+    var msg = findMsg(cur.msgId);
+    if (msg) msg.reveal.jp = true;
+
+    if (cur.helped === 1) {
+      if (msg) msg.reveal.reading = true;
+      tutorReply([
+        { jp: 'だいじょうぶです。もう いちど、ゆっくり 言いますね。', reading: 'だいじょうぶです。もう いちど、ゆっくり いいますね。', english: 'It’s okay. I’ll say it once more, slowly.' }
+      ], { showReading: true });
+      speakText(q.jap, 0.62);
+    } else if (cur.helped === 2) {
+      if (msg) { msg.reveal.reading = true; msg.reveal.english = true; }
+      var m = E.modelAnswer(q);
+      tutorReply([
+        { jp: 'こたえの かたちは、こうです。', reading: 'こたえの かたちは、こうです。', english: 'Here is the shape of an answer.' },
+        { jp: m.jap, reading: null, english: 'Model answer — swap the ［ ］ parts for your own words.' }
+      ], { showEnglish: true, q: q });
+    } else {
+      var m2 = E.modelAnswer(q);
+      if (msg) { msg.reveal.reading = true; msg.reveal.english = true; }
+      tutorReply([
+        { jp: 'いっしょに 言ってみましょう。', reading: 'いっしょに いってみましょう。', english: 'Let’s say it together.' },
+        { jp: m2.jap, reading: null, english: 'Say this, then press つぎへ when you are ready.' }
+      ], { showEnglish: true, q: q });
+      speakText(m2.jap, 0.7);
+    }
+    renderChat();
+    updateHelperState();
+  }
+
+  function skipQuestion() {
+    if (!S || S.ended || !cur || cur.answered) return;
+    pushMsg({ role: 'system', text: 'Skipped — not counted.' });
+    cur.answered = true;
+    renderChat();
+    nextQuestion();
+    updateHelperState();
+  }
+
+  /* ---------- "I don't know" — show the answer and move on ---------- */
+  function answerDunno() {
+    if (!acceptInput() || !cur || cur.answered || pendingAskBack) return;
+    var q = cur.q;
+    cur.answered = true; cur.assisted = true; cur.helped++;
+    var msg = findMsg(cur.msgId);
+    if (msg) { msg.reveal.jp = true; msg.reveal.reading = true; msg.reveal.english = true; }
+    pushMsg({ role: 'learner', text: 'わかりません。', via: 'text' });
+    var model = q.id === 'INTRO'
+      ? { jap: D.intro.full.join(' '), reading: D.intro.reading.join(' ') }
+      : E.modelAnswer(q);
+    if (q.id !== 'INTRO') {
+      S.turns++; countDaily();
+      recordResult(q, { quality: 1, corrections: [], ruleIds: [] }, cur);
+      S.helped++;
+    }
+    S.mistakeIds[q.id] = 1;
+    S.items.push({ qid: q.id, jap: q.jap, en: q.english, note: 'didn\'t know — model: ' + model.jap, quality: 1 });
+    updateTurnStat();
+    tutorReply([
+      { jp: 'だいじょうぶです。こたえは こうです。', reading: 'だいじょうぶです。こたえは こうです。', english: 'No problem — here’s how you could answer.' },
+      { jp: model.jap, reading: model.reading || null, english: q.id === 'INTRO' ? 'A simple self-introduction template.' : 'Model answer — swap the ［ ］ parts for your own details.' }
+    ], { showEnglish: true, q: q });
+    speakText(model.jap, 0.7);
+    renderChat();
+    nextQuestion();
+    updateHelperState();
+  }
+
+  /* ---------- ending ---------- */
+  function endSession(auto) {
+    if (!S || S.ended) return;
+    S.ended = true;
+    pendingAskBack = null;
+    renderChips();
+    $('#input').placeholder = 'セッションは おわりました';
+    if (!S.items.length && auto) {
+      // nothing answered; silently return to start
+      save.totals.sessions = Math.max(0, save.totals.sessions - 1);
+      persist();
+      const el = $('#chat');
+      el.innerHTML = '';
+      messages = [];
+      goStart();
+      return;
+    }
+    var dur = Math.round((Date.now() - S.startedAt) / 60000);
+    save.sessions.unshift({ ts: new Date().toISOString(), mode: S.mode, items: S.items.length, clean: S.clean, fixed: S.corrections, helped: S.helped, minutes: dur });
+    save.sessions = save.sessions.slice(0, 60);
+    persist();
+    pushMsg({
+      role: 'summary', items: S.items, clean: S.clean, fixed: S.corrections, helped: S.helped,
+      minutes: dur, mode: S.mode
+    });
+    renderChat();
+    cur = null;
+    updateHelperState();
+  }
+
+  /* ---------- drawer / reference ---------- */
+  var TABS = [
+    ['progress', 'Progress'], ['phrases', 'Phrases'], ['intro', 'Self-intro'],
+    ['strategies', 'Strategies'], ['vocab', 'Vocab'], ['patterns', 'Patterns'],
+    ['verbs', 'Verbs'], ['milestones', 'Goals']
+  ];
+
+  function openDrawer(tab) {
+    drawerTab = tab || drawerTab;
+    var d = $('#drawer'), sc = $('#scrim');
+    d.hidden = false; sc.hidden = false;
+    renderDrawer();
+  }
+  function closeDrawer() {
+    $('#drawer').hidden = true; $('#scrim').hidden = true;
+  }
+  /* ------------------------------------------------------------------ *
+   * Coach helpers: streak, weak questions, milestone status, today's plan
+   * ------------------------------------------------------------------ */
+  function streak() {
+    var set = {};
+    Object.keys(save.daily || {}).forEach(function (d) { if (save.daily[d].turns > 0) set[d] = 1; });
+    var days = Object.keys(set).sort();
+    if (!days.length) return { cur: 0, kept: false };
+    var today = todayStr();
+    var y = new Date(); y.setDate(y.getDate() - 1);
+    var yesterday = todayStr(y);
+    var last = days[days.length - 1];
+    if (last !== today && last !== yesterday) return { cur: 0, kept: false };
+    var kept = last === today;
+    var t = new Date((kept ? today : yesterday) + 'T00:00:00');
+    var cur = 0;
+    while (set[todayStr(t)]) { cur++; t.setDate(t.getDate() - 1); }
+    return { cur: cur, kept: kept };
+  }
+
+  function weakIds(limit) {
+    var arr = D.questions.filter(function (q) { var p = peek(q.id); return p && p.n > 0 && p.conf < 3; })
+      .sort(function (a, b) { return peek(a.id).conf - peek(b.id).conf; });
+    var ids = arr.map(function (q) { return q.id; });
+    return limit ? ids.slice(0, limit) : ids;
+  }
+
+  function msData() {
+    var cnt = function (cat, pred) {
+      return D.questions.filter(function (q) {
+        if (q.cat !== cat) return false;
+        var p = peek(q.id);
+        return p && p.n > 0 && (!pred || pred(p));
+      }).length;
+    };
+    var introN = (save.intro && save.intro.found) || 0;
+    var schoolStrong = cnt('school_studying', function (p) { return p.conf >= 3; });
+    var askedBack = (save.totals.askbacks || 0) > 0;
+    var repair = cnt('clarifying_classroom');
+    var meet = cnt('first_meetings'), hob = cnt('hobbies_entertainment'), fr = cnt('friends_social');
+    var meetOk = meet >= 2, hobOk = hob >= 2, frOk = fr >= 2;
+    var trav = cnt('travel_places_directions');
+    return [
+      { title: 'Milestone 1 — Self-introduction', jp: 'じこしょうかい', en: 'Introduce yourself without reading, and handle five follow-up questions.', mode: 'school', done: introN >= 7, detail: introN + '/9 parts covered (name, age, NZ, school, hobbies, family…)' },
+      { title: 'Milestone 2 — School conversation', jp: 'がっこう', en: 'Answer questions about school, subjects, hobbies and family; ask two back.', mode: 'school', done: schoolStrong >= 5 && askedBack, detail: schoolStrong + '/5 school topics strong · ' + (askedBack ? 'asked back ✓' : 'ask a question back') },
+      { title: 'Milestone 3 — Conversation repair', jp: 'ききなおし', en: 'Use わかりません, もう一度お願いします, ゆっくり話してください, どういう意味ですか, 英語でお願いします.', mode: 'guided', done: repair >= 5, detail: repair + '/20 clarifying questions practised' },
+      { title: 'Milestone 4 — Visitor chat', jp: 'こうりゅう', en: 'A short exchange about meetings, hobbies and friends, with help when needed.', mode: 'free', done: meetOk && hobOk && frOk, detail: (meetOk ? 1 : 0) + (hobOk ? 1 : 0) + (frOk ? 1 : 0) + '/3 topics practised (meetings, hobbies, friends)' },
+      { title: 'Milestone 5 — Japan interactions', jp: 'りょこう', en: 'Ask where things are, understand directions, ask what’s recommended, order, ask a price.', mode: 'travel', done: trav >= 8, detail: trav + '/20 travel questions practised' }
+    ];
+  }
+  function nextMilestone() {
+    var ms = msData();
+    for (var i = 0; i < ms.length; i++) if (!ms[i].done) return ms[i];
+    return null;
+  }
+  function todayPlan() {
+    var plan = [];
+    var weak = weakIds(20);
+    if (weak.length) plan.push({ jp: 'ふくしゅう', en: 'Review ' + Math.min(weak.length, 10) + ' shaky question' + (weak.length === 1 ? '' : 's'), mode: 'review' });
+    plan.push({ jp: 'リスニング', en: 'Listening first — 5 questions, reading only after you answer', mode: 'listening' });
+    var nm = nextMilestone();
+    if (nm) plan.push({ jp: nm.jp, en: nm.en, mode: nm.mode });
+    return plan;
+  }
+
+  function renderDrawer() {
+    var tabsEl = $('#drawer-tabs');
+    tabsEl.innerHTML = TABS.map(function (t) {
+      return '<button type="button" class="tab' + (t[0] === drawerTab ? ' on' : '') + '" data-tab="' + t[0] + '">' + esc(t[1]) + '</button>';
+    }).join('');
+    $('#drawer-body').innerHTML = drawerHtml(drawerTab);
+  }
+  function drawerHtml(tab) {
+    if (tab === 'progress') return progressHtml();
+    if (tab === 'phrases') {
+      return '<h3>じっさいに つかう フレーズ</h3><p class="sub">Corrections and essential phrases from the pack. Tap any Japanese to hear it.</p>' +
+        D.phrases.map(function (p) {
+          return '<div class="ref-item"><div class="ref-jp" data-speak="' + esc(p.jap) + '">' + esc(p.jap) + '</div>' +
+            '<div class="ref-read">' + esc(p.reading) + '</div><div class="ref-en">' + esc(p.meaning) + '</div>' +
+            '<div class="ref-note">' + esc(p.note) + '</div></div>';
+        }).join('') +
+        '<div class="ref-group">Grammar points</div>' +
+        D.grammar.map(function (g) { return '<div class="ref-item"><div class="ref-en">' + esc(g) + '</div></div>'; }).join('');
+    }
+    if (tab === 'intro') {
+      return '<h3>じこしょうかい</h3><p class="sub">Use the parts that are true. Say it naturally — a shorter version is fine.</p>' +
+        '<div class="ref-group">Template</div>' +
+        D.intro.full.map(function (l) { return '<div class="ref-item"><div class="ref-jp" data-speak="' + esc(l.replace(/\[[^\]]*\]/g, 'なにか')) + '">' + esc(l) + '</div></div>'; }).join('') +
+        '<div class="ref-group">Reading</div>' +
+        D.intro.reading.map(function (l) { return '<div class="ref-item"><div class="ref-read" style="font-size:.95rem">' + esc(l) + '</div></div>'; }).join('') +
+        '<div class="ref-group">Example answer</div>' +
+        D.intro.example.map(function (l) { return '<div class="ref-item"><div class="ref-jp">' + esc(l) + '</div></div>'; }).join('');
+    }
+    if (tab === 'strategies') {
+      return '<h3>かいわを つなぐ ことば</h3><p class="sub">A beginner doesn’t need every word — these keep the conversation going.</p>' +
+        D.strategies.map(function (s) {
+          return '<div class="ref-item"><div class="ref-jp" data-speak="' + esc(s.jap) + '">' + esc(s.jap) + '</div>' +
+            '<div class="ref-en">' + esc(s.meaning) + '</div></div>';
+        }).join('') +
+        '<div class="ref-group">Answer pattern</div>' +
+        '<div class="ref-item"><div class="ref-en">1. Answer the question. 2. Add one small detail. 3. Ask a related question back.</div>' +
+        '<div class="ref-jp" style="margin-top:8px">チェスが好きです。よく チェスを します。〇〇さんは ゲームが 好きですか。</div>' +
+        '<div class="ref-en">I like chess. I play chess often. Do you like games?</div></div>';
+    }
+    if (tab === 'vocab') {
+      var out = '<h3>たいせつな たんご 100</h3><p class="sub">Recognise these when you hear them in simple sentences.</p>';
+      var lastGroup = '';
+      D.vocab.forEach(function (v) {
+        if (v.group !== lastGroup) { out += '<div class="ref-group">' + esc(v.group) + '</div>'; lastGroup = v.group; }
+        out += '<div class="ref-item"><div class="ref-jp" data-speak="' + esc(v.jap) + '">' + esc(v.jap) + ' <span class="ref-read">' + esc(v.reading) + '</span></div>' +
+          '<div class="ref-en">' + esc(v.meaning) + '</div></div>';
+      });
+      return out;
+    }
+    if (tab === 'patterns') {
+      return '<h3>こたえの かたち</h3><p class="sub">Reusable frames — the point of the pack is patterns, not memorised sentences.</p>' +
+        '<table class="ref-table"><thead><tr><th>Pattern</th><th>Example</th></tr></thead><tbody>' +
+        D.patterns.map(function (p) {
+          return '<tr><td class="jp">' + esc(p.pattern) + '<div class="ref-en">' + esc(p.meaning) + '</div></td>' +
+            '<td class="jp" data-speak="' + esc(p.example) + '">' + esc(p.example) + '<div class="ref-en">' + esc(p.exampleMeaning) + '</div></td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+    if (tab === 'verbs') {
+      return '<h3>どうしの かたち</h3><p class="sub">Know the dictionary form? Make sure you recognise it when it changes.</p>' +
+        '<table class="ref-table"><thead><tr><th>Polite</th><th>Negative</th><th>Past</th><th>English</th></tr></thead><tbody>' +
+        D.verbs.map(function (v) {
+          return '<tr><td class="jp" data-speak="' + esc(v.polite) + '">' + esc(v.polite) + '<div class="ref-read">' + esc(v.dict) + '</div></td>' +
+            '<td class="jp">' + esc(v.negative) + '</td><td class="jp">' + esc(v.past) + '</td><td>' + esc(v.meaning) + '</td></tr>';
+        }).join('') + '</tbody></table>' +
+        '<div class="ref-group">Endings to recognise</div>' +
+        D.endings.map(function (e) {
+          return '<div class="ref-item"><span class="ref-jp">' + esc(e.ending) + '</span> <span class="ref-en">— ' + esc(e.meaning) + '</span></div>';
+        }).join('');
+    }
+    if (tab === 'milestones') {
+      return '<h3>マイルストーン</h3><p class="sub">Practical goals — not pass/fail tests. Status is based on what you have practised.</p>' +
+        msData().map(function (m, i) {
+          var orig = D.milestones[i] || { items: [] };
+          return '<div class="ref-item ms-item' + (m.done ? ' done' : '') + '">' +
+            '<div class="ms-head"><span class="ref-jp" style="font-size:1rem">' + (m.done ? '✓ ' : '') + esc(m.title) + '</span>' +
+            '<span class="ms-status">' + (m.done ? 'done' : 'next up') + '</span></div>' +
+            '<div class="ref-en">' + esc(orig.text || m.en) + '</div>' +
+            (orig.items.length ? '<ul class="ms-list">' + orig.items.map(function (it) { return '<li class="ref-jp" data-speak="' + esc(it) + '">' + esc(it) + '</li>'; }).join('') + '</ul>' : '') +
+            '<div class="ms-detail">' + esc(m.detail) + '</div></div>';
+        }).join('') +
+        '<div class="ref-group">Daily practice (10–20 min)</div><div class="ref-item"><div class="ref-en">3–5 min review · 3–5 min listen without English · 3–5 min answer aloud · 3–5 min role-play. Shorter is fine. Sleep beats studying.</div></div>';
+    }
+    return '';
+  }
+
+  function progressHtml() {
+    var practised = 0, strong = 0, seen = 0;
+    D.questions.forEach(function (q) {
+      var p = peek(q.id);
+      if (p && p.n > 0) { practised++; seen += p.n; if (p.conf >= 5) strong++; }
+    });
+    var days = Object.keys(save.daily || {}).filter(function (d) { return save.daily[d].turns > 0; }).sort();
+    var catHtml = D.categories.map(function (c) {
+      var done = D.questions.filter(function (q) { return q.cat === c.id && peek(q.id) && peek(q.id).n > 0; }).length;
+      return '<div class="cat-bar"><span>' + esc(c.name) + '</span><div class="bar"><div class="fill" style="width:' + (done / 20 * 100) + '%"></div></div><span class="n">' + done + '/20</span></div>';
+    }).join('');
+    var weak = D.questions.filter(function (q) { var p = peek(q.id); return p && p.n > 0 && p.conf < 3; })
+      .sort(function (a, b) { return peek(a.id).conf - peek(b.id).conf; }).slice(0, 12);
+    var weakHtml = weak.length ? weak.map(function (q) {
+      var p = peek(q.id);
+      return '<div class="weak-item"><div><div class="jp">' + esc(q.jap) + '</div><div class="en">' + esc(q.english) + '</div></div>' +
+        '<span class="conf">' + esc(confLabel(p.conf)) + ' · ' + p.n + '×</span></div>';
+    }).join('') : '<p class="sub">Nothing shaky yet. Questions you miss or need help with will show up here.</p>';
+
+    return '<h3>しんちょく</h3><p class="sub">Practical progress, not a fluency score. A topic only counts as strong after repeated clean answers.</p>' +
+      '<div class="prog-grid">' +
+      '<div class="prog-box"><b>' + practised + '/200</b><span>questions practised</span></div>' +
+      '<div class="prog-box"><b>' + seen + '</b><span>total answers</span></div>' +
+      '<div class="prog-box"><b>' + strong + '</b><span>answered strong (5×)</span></div>' +
+      '<div class="prog-box"><b>' + days.length + '</b><span>days practised</span></div>' +
+      '</div>' +
+      '<div class="ref-group">By topic</div>' + catHtml +
+      '<div class="ref-group">Needs another look</div>' + weakHtml +
+      (weak.length ? '<div class="drawer-actions"><button type="button" class="btn" data-drawer="practise-weak">Practise these now</button></div>' : '') +
+      '<div class="drawer-actions">' +
+      '<button type="button" class="btn" data-drawer="export">Export progress (JSON)</button>' +
+      '<button type="button" class="btn" data-drawer="import">Import…</button>' +
+      '<input type="file" id="import-file" accept="application/json,.json" hidden>' +
+      '<button type="button" class="btn danger" data-drawer="reset">Reset all progress</button>' +
+      '</div>' +
+      (save.sessions.length ? '<div class="ref-group">Recent sessions</div>' + save.sessions.slice(0, 6).map(function (s) {
+        return '<div class="weak-item"><div>' + esc(new Date(s.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) +
+          ' · ' + esc((MODES[s.mode] || {}).name || s.mode) + '</div><span class="conf">' + s.items + ' ans · ' + s.fixed + ' fixes</span></div>';
+      }).join('') : '');
+  }
+
+  function exportProgress() {
+    var blob = new Blob([JSON.stringify(save, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'jp-tutor-progress-' + todayStr() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    toast('Progress exported');
+  }
+  function importProgress(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        var data = JSON.parse(fr.result);
+        if (!data || typeof data !== 'object' || !data.progress) throw new Error('Not a progress file');
+        save = Object.assign(defaultSave(), data);
+        save.settings = Object.assign(defaultSave().settings, data.settings || {});
+        persist();
+        renderDrawer(); renderStart();
+        toast('Progress imported');
+      } catch (e) { toast('Could not import: ' + e.message); }
+    };
+    fr.readAsText(file);
+  }
+  function resetProgress() {
+    if (!window.confirm('Reset all progress, settings and session history? This cannot be undone.')) return;
+    save = defaultSave();
+    persist(); renderDrawer(); renderStart();
+    toast('Progress reset');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Start screen
+   * ------------------------------------------------------------------ */
+  function loadServerInfo() {
+    if (location.protocol === 'file:') return;
+    if (!/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname || '')) return; // already on the phone
+    if (typeof fetch !== 'function') return;
+    fetch('/api/info', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (info) {
+      if (info && info.ips && info.ips.length) renderPhoneCard(info);
+    }).catch(function () { /* not served by serve.py — no phone panel */ });
+  }
+  function renderPhoneCard(info) {
+    var box = $('#phone-card');
+    if (!box) return;
+    var ip = info.ips[0];
+    var httpsUrl = info.https ? 'https://' + ip + ':' + info.https + '/index.html' : '';
+    var httpUrl = 'http://' + ip + ':' + info.http + '/index.html';
+    var qrTarget = httpsUrl || httpUrl;
+    function row(tag, url) {
+      return '<div class="url-row"><span class="url-tag">' + esc(tag) + '</span><code>' + esc(url) + '</code></div>';
+    }
+    box.innerHTML =
+      '<img class="phone-qr" src="/qr.svg?u=' + encodeURIComponent(qrTarget) + '" alt="QR code for the phone address" width="164" height="164" onerror="this.style.display=\'none\'">' +
+      '<div class="phone-text">' +
+      '<h3>📱 Open on your phone</h3>' +
+      '<p class="sub">Same Wi-Fi as this PC. Scan the code, or type one of these addresses into the phone browser.</p>' +
+      (httpsUrl ? row('Phone · mic + typing', httpsUrl) : '') +
+      row(httpsUrl ? 'Phone · typing only' : 'Phone · typing', httpUrl) +
+      '<p class="fine">' + (httpsUrl ? 'The https address shows a “not private” warning (self-signed certificate) — tap Advanced → Continue. Only that version allows the 🎤 microphone; both play Japanese audio. ' : '') +
+      'Progress is saved per device — use Export / Import in Progress to move it between PC and phone.</p>' +
+      '</div>';
+    box.hidden = false;
+  }
+
+  function renderStart() {
+    var grid = $('#mode-grid');
+    if (!grid) return;
+    grid.innerHTML = MODE_ORDER.map(function (id) {
+      var m = MODES[id];
+      var n = poolFor(id).length;
+      var cardCls = 'mode-card' + (id === save.settings.mode ? ' primary' : '');
+      var note = n ? n + (n === 1 ? ' question' : ' questions') : 'none yet';
+      if (id === 'review' && !n) note = 'answer a few first';
+      return '<button type="button" class="' + cardCls + '" data-mode="' + id + '" title="' + esc(m.jp + ' — ' + m.name) + '">' +
+        '<div class="m-top"><span class="m-jp">' + esc(m.jp) + '</span><span class="m-num">' + esc(note) + '</span></div>' +
+        '<div class="m-name">' + esc(m.name) + '</div>' +
+        '<div class="m-sub">' + esc(m.sub) + '</div>' +
+        '<div class="m-go">はじめる → start</div></button>';
+    }).join('');
+    renderOverview();
+    syncSettings();
+  }
+
+  function renderOverview() {
+    var box = $('#overview-card');
+    if (!box) return;
+    var practised = 0, strong = 0, answers = 0;
+    D.questions.forEach(function (q) {
+      var p = peek(q.id);
+      if (p && p.n > 0) { practised++; answers += p.n; if (p.conf >= 5) strong++; }
+    });
+    var days = Object.keys(save.daily || {}).filter(function (d) { return save.daily[d].turns > 0; }).length;
+    var bars = D.categories.map(function (c) {
+      var done = D.questions.filter(function (q) { return q.cat === c.id && peek(q.id) && peek(q.id).n > 0; }).length;
+      return '<div class="cat-bar"><span>' + esc(c.name) + '</span><div class="bar"><div class="fill" style="width:' + (done / 20 * 100) + '%"></div></div><span class="n">' + done + '/20</span></div>';
+    }).join('');
+    var st = streak();
+    var plan = todayPlan();
+    var nm = nextMilestone();
+    box.innerHTML = '<h3>Your progress so far</h3>' +
+      '<div class="ov-stats">' +
+      '<div class="ov-stat"><b>' + practised + '<small style="font-size:.8rem;color:var(--muted)">/200</small></b><span>questions practised</span></div>' +
+      '<div class="ov-stat"><b>' + answers + '</b><span>answers</span></div>' +
+      '<div class="ov-stat"><b>' + strong + '</b><span>strong</span></div>' +
+      '<div class="ov-stat"><b>' + (st.cur || days) + '</b><span>day streak</span></div>' +
+      '</div>' +
+      (st.cur >= 2 ? '<p class="streak-line">🔥 ' + st.cur + '-day streak' + (st.kept ? ' — keep it going today.' : ' — practise today to keep it.') + '</p>' : '') +
+      '<div class="cat-bars">' + bars + '</div>' +
+      '<div class="ref-group">Today</div>' +
+      '<div class="plan-list">' + plan.map(function (p) {
+        return '<button type="button" class="plan-item" data-mode="' + esc(p.mode) + '"><span class="jp">' + esc(p.jp) + '</span><span>' + esc(p.en) + '</span></button>';
+      }).join('') + '</div>' +
+      (nm ? '<p class="fine ms-line">次のゴール: ' + esc(nm.title) + ' — ' + esc(nm.detail) + '</p>' : '<p class="fine ms-line">🎉 All five goals complete — well done.</p>');
+  }
+
+  function syncSettings() {
+    var rate = $('#set-rate'), auto = $('#set-autospeak'), ratio = $('#set-ratio');
+    if (rate) { rate.value = save.settings.rate; $('#set-rate-out').textContent = '×' + Number(save.settings.rate).toFixed(2); }
+    if (auto) auto.checked = !!save.settings.autoSpeak;
+    if (ratio) { ratio.value = save.settings.reviewRatio; $('#set-ratio-out').textContent = Math.round(save.settings.reviewRatio * 100) + '% review'; }
+    var scriptEl = $('#set-script');
+    if (scriptEl) scriptEl.value = save.settings.script || 'kanji';
+    var micEl = $('#set-mic');
+    if (micEl) micEl.value = save.settings.micId || '';
+  }
+
+  function goStart() {
+    S = null; cur = null; pendingAskBack = null;
+    $('#screen-chat').hidden = true;
+    $('#screen-start').hidden = false;
+    closeDrawer();
+    renderStart();
+    updateHelperState();
+  }
+
+  function goHome() {
+    if (S && !S.ended) {
+      S.ended = true; pendingAskBack = null; cur = null;
+      renderChips();
+      try { if (synth) synth.cancel(); } catch (e) { /* ignore */ }
+      persist();
+    }
+    goStart();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Settings handlers, drawer handlers, event wiring
+   * ------------------------------------------------------------------ */
+  function toast(text) {
+    var t = $('#toast');
+    if (!t) return;
+    t.textContent = text; t.hidden = false;
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.hidden = true; }, 2200);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Microphone settings (device list + level test)
+   * ------------------------------------------------------------------ */
+  function refreshMicList() {
+    var sel = $('#set-mic');
+    if (!sel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then(function (devs) {
+      var ins = devs.filter(function (d) { return d.kind === 'audioinput'; });
+      var curVal = save.settings.micId || '';
+      var html = '<option value="">System default</option>';
+      ins.forEach(function (d, i) {
+        var label = d.label || ('Microphone ' + (i + 1));
+        html += '<option value="' + esc(d.deviceId) + '">' + esc(label) + '</option>';
+      });
+      sel.innerHTML = html;
+      sel.value = curVal;
+      if (sel.value !== curVal) sel.value = '';
+    }).catch(function () { /* ignore */ });
+  }
+
+  var micStream = null, micTimer = null;
+  function stopMicTest() {
+    if (micTimer) { clearInterval(micTimer); micTimer = null; }
+    if (micStream) {
+      micStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      micStream = null;
+    }
+    var meter = $('#mic-meter');
+    if (meter) meter.hidden = true;
+    var level = $('#mic-level');
+    if (level) level.style.width = '0%';
+  }
+  function testMic() {
+    var out = $('#mic-test-out');
+    var md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) {
+      if (out) out.textContent = 'Microphone testing needs https or localhost (the .exe is fine).';
+      return;
+    }
+    stopMicTest();
+    var id = save.settings.micId || '';
+    var constraints = { audio: id ? { deviceId: { exact: id } } : true };
+    if (out) out.textContent = 'Requesting microphone…';
+    md.getUserMedia(constraints).then(function (stream) {
+      micStream = stream;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ctx = new AC();
+      var src = ctx.createMediaStreamSource(stream);
+      var an = ctx.createAnalyser();
+      an.fftSize = 512; src.connect(an);
+      var data = new Uint8Array(an.frequencyBinCount);
+      var meter = $('#mic-meter'), levelEl = $('#mic-level');
+      if (meter) meter.hidden = false;
+      var track = stream.getAudioTracks()[0];
+      var label = (track && track.label) || 'microphone';
+      if (out) out.textContent = 'Testing: ' + label + ' — say 「あいうえお」';
+      var startT = Date.now();
+      micTimer = setInterval(function () {
+        an.getByteTimeDomainData(data);
+        var sum = 0;
+        for (var i = 0; i < data.length; i++) { var x = (data[i] - 128) / 128; sum += x * x; }
+        var rms = Math.sqrt(sum / data.length);
+        if (levelEl) levelEl.style.width = Math.min(100, Math.round(rms * 400)) + '%';
+        if (Date.now() - startT > 6000) {
+          stopMicTest();
+          try { ctx.close(); } catch (e) { /* ignore */ }
+          if (out) out.textContent = 'Test finished (' + label + ').';
+          refreshMicList();
+        }
+      }, 80);
+    }).catch(function (err) {
+      var nm = err && err.name ? err.name : String(err);
+      if (out) out.textContent = nm === 'NotAllowedError' ? 'Microphone permission was blocked.' : ('Could not open the microphone: ' + nm);
+    });
+  }
+
+  function wire() {
+    // start screen: mode cards
+    $('#mode-grid').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mode]');
+      if (!b) return;
+      startSession(b.getAttribute('data-mode'));
+    });
+    // settings
+    $('#set-rate').addEventListener('input', function (e) {
+      save.settings.rate = parseFloat(e.target.value); persist(); syncSettings(); updateVoiceStatus();
+      speakText('こんにちは。', save.settings.rate);
+    });
+    $('#set-autospeak').addEventListener('change', function (e) { save.settings.autoSpeak = e.target.checked; persist(); });
+    $('#set-ratio').addEventListener('input', function (e) { save.settings.reviewRatio = parseFloat(e.target.value); persist(); syncSettings(); });
+    $('#set-script').addEventListener('change', function (e) { save.settings.script = e.target.value; persist(); });
+    $('#overview-card').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mode]');
+      if (!b) return;
+      if (S && !S.ended && S.items.length) { if (!window.confirm('End this session and start this one?')) return; endSession(false); }
+      goStart();
+      startSession(b.getAttribute('data-mode'));
+    });
+
+    // top buttons
+    $('#btn-progress').addEventListener('click', function () { openDrawer('progress'); });
+    $('#btn-ref').addEventListener('click', function () { openDrawer('phrases'); });
+    $('#btn-new').addEventListener('click', function () {
+      if (S && !S.ended && S.items.length) { if (!window.confirm('End this session and go back to the start screen?')) return; endSession(false); }
+      goStart();
+    });
+
+    // drawer
+    $('#drawer-close').addEventListener('click', closeDrawer);
+    $('#scrim').addEventListener('click', closeDrawer);
+    $('#drawer-tabs').addEventListener('click', function (e) {
+      var t = e.target.closest('[data-tab]');
+      if (!t) return;
+      drawerTab = t.getAttribute('data-tab');
+      renderDrawer();
+    });
+    $('#drawer-body').addEventListener('click', function (e) {
+      var sp = e.target.closest('[data-speak]');
+      if (sp) { speakText(sp.getAttribute('data-speak'), 0.82); return; }
+      var act = e.target.closest('[data-drawer]');
+      if (!act) return;
+      var a = act.getAttribute('data-drawer');
+      if (a === 'export') exportProgress();
+      if (a === 'import') { var f = $('#import-file'); if (f) f.click(); }
+      if (a === 'reset') resetProgress();
+      if (a === 'practise-weak') { closeDrawer(); startSession('review', weakIds(20)); }
+    });
+    $('#drawer-body').addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'import-file' && e.target.files && e.target.files[0]) importProgress(e.target.files[0]);
+    });
+
+    // chat (delegated)
+    $('#chat').addEventListener('click', function (e) {
+      var fl = e.target.closest('[data-act="flip"]');
+      if (fl) {
+        save.settings.script = save.settings.script === 'kanji' ? 'kana' : 'kanji';
+        persist(); syncSettings();
+        messages.forEach(function (mm) { if (mm.qcard) mm.script = save.settings.script; });
+        renderChat(); return;
+      }
+      var sp = e.target.closest('[data-act="replay"]');
+      if (sp && cur) { speakText(cur.q.jap); return; }
+      var act = e.target.closest('[data-action]');
+      if (!act) return;
+      var a = act.getAttribute('data-action');
+      if (a === 'again') goStart();
+      if (a === 'review') { startSession('review'); }
+    });
+
+    // helper bar
+    $('#helper').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-act]');
+      if (!b || b.disabled) return;
+      var act = b.getAttribute('data-act');
+      var target = cur ? cur.msgId : (lastTutorMsg() ? lastTutorMsg().id : 0);
+      if (act === 'replay') { if (cur) speakText(cur.q.jap); else { var lt = lastTutorMsg(); if (lt && lt.blocks && lt.blocks[0]) speakText(lt.blocks[0].jp); } return; }
+      if (act === 'slow') { if (cur) speakText(cur.q.jap, 0.6); return; }
+      if (act === 'reading') {
+        if (cur && !cur.answered) cur.assisted = true;
+        setReveal(target, 'reading');
+        return;
+      }
+      if (act === 'english') { setReveal(target, 'english'); return; }
+      if (act === 'help') { pressHelp(); return; }
+      if (act === 'dunno') { answerDunno(); return; }
+      if (act === 'skip') { skipQuestion(); return; }
+    });
+
+    // chips (ask-back suggestions)
+    $('#chips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-chip]');
+      if (!b || !pendingAskBack) return;
+      submit(b.getAttribute('data-chip'), 'chip');
+    });
+
+    // composer
+    $('#send').addEventListener('click', function () { submit($('#input').value, 'text'); });
+    $('#input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit($('#input').value, 'text'); }
+    });
+    $('#mic').addEventListener('click', startMic);
+    $('#btn-end').addEventListener('click', function () { endSession(false); });
+    $('#btn-home').addEventListener('click', goHome);
+    var brandEl = $('.brand');
+    if (brandEl) brandEl.addEventListener('click', function () { if (!$('#screen-chat').hidden) goHome(); });
+    $('#set-mic').addEventListener('change', function (e) { save.settings.micId = e.target.value || ''; persist(); });
+    $('#mic-test').addEventListener('click', testMic);
+    refreshMicList();
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', refreshMicList);
+    }
+
+    // keyboard shortcuts
+    document.addEventListener('keydown', function (e) {
+      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      if ($('#screen-chat').hidden) return;
+      if (e.key === 'r') { var b = $('[data-act="reading"]'); if (b && !b.disabled) b.click(); }
+      if (e.key === 'e') { var c = $('[data-act="english"]'); if (c && !c.disabled) c.click(); }
+      if (e.key === 'Escape') closeDrawer();
+    });
+
+    if (synth) {
+      try { synth.addEventListener('voiceschanged', refreshVoices); } catch (err) { synth.onvoiceschanged = refreshVoices; }
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Init
+   * ------------------------------------------------------------------ */
+  function init() {
+    // Desktop app window (JapaneseTutor.exe) is opened with ?app=1: tell the local server
+    // when this page goes away so the app can shut its server down.
+    if (/[?&]app=1/.test(location.search) && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
+      document.documentElement.classList.add('app-mode');
+      window.addEventListener('pagehide', function () {
+        try { navigator.sendBeacon('/api/bye'); } catch (e) { /* ignore */ }
+      });
+    }
+    load();
+    wire();
+    refreshVoices();
+    setTimeout(refreshVoices, 400);
+    setTimeout(refreshVoices, 1200);
+    renderStart();
+    loadServerInfo();
+    updateHelperState();
+    // Deep link: #mode=travel starts immediately
+    var m = (location.hash || '').match(/mode=(\w+)/);
+    if (m && MODES[m[1]]) startSession(m[1]);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  // expose for debugging / tests
+  window.JTApp = {
+    startSession: startSession, endSession: endSession, submit: submit, goStart: goStart,
+    getSession: function () { return S; }, getCurrent: function () { return cur; },
+    getMessages: function () { return messages; }, getSave: function () { return save; },
+    openDrawer: openDrawer, pressHelp: pressHelp, skipQuestion: skipQuestion
+  };
+})();
