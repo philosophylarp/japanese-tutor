@@ -94,7 +94,7 @@ def main():
     for base in (os.path.join(OUT, "gen"), os.path.join(ANDROID_DIR, "src")):
         for dirpath, _, files in os.walk(base):
             sources += [os.path.join(dirpath, f) for f in files if f.endswith(".java")]
-    run([javac, "-source", "11", "-target", "11", "-classpath", android_jar,
+    run([javac, "-encoding", "UTF-8", "-source", "11", "-target", "11", "-classpath", android_jar,
          "-d", os.path.join(OUT, "classes")] + sources)
     # 4) dex
     classes = []

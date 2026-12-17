@@ -289,12 +289,12 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: #2a241f; color: #f7f1e6; padding: 10px 16px; border-radius: 99px; font-size: .86rem; z-index: 60; box-shadow: 0 10px 30px -14px rgba(0,0,0,.5); }
 
 @media (max-width: 760px) {
-  .top { padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top)); gap: 6px; flex-wrap: nowrap; }
+  .top { padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top)); gap: 6px; flex-wrap: wrap; row-gap: 6px; }
   .brand { gap: 8px; }
   .brand-text p { display: none; }
   .brand-text h1 { font-size: 1rem; white-space: nowrap; }
   .mark { width: 34px; height: 34px; flex: 0 0 34px; font-size: 1.15rem; }
-  .top-actions { flex-wrap: nowrap; gap: 5px; }
+  .top-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 5px; justify-content: flex-start; }
   .top-actions .ghost { padding: 5px 9px; font-size: .76rem; white-space: nowrap; }
   .top-actions .ghost .jp-s { display: none; }
   .start { padding: 22px 14px 48px; }
@@ -416,7 +416,9 @@ html[data-theme="dark"] .summary, html[data-theme="dark"] .msg.summary { backgro
 .settings-panel .row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 64px; align-items: center; gap: 10px; margin-bottom: 12px; font-size: .9rem; color: var(--ink-2); }
 .settings-panel .row.check { grid-template-columns: 22px minmax(0, 1fr); }
 .settings-panel output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .84rem; text-align: right; }
-.settings-panel select { width: 100%; max-width: 100%; }
+.settings-panel .row.sel { grid-template-columns: 130px minmax(0, 1fr); }
+.settings-panel select { width: 100%; max-width: 100%; min-width: 0; }
+.settings-panel .row.sel select { width: 100%; }
 .tts-status { margin: 0 0 10px; }
 .ms-item.done { border-left-color: var(--ok); }
 
@@ -427,3 +429,9 @@ html[data-theme="dark"] .summary, html[data-theme="dark"] .msg.summary { backgro
 .mode-card.ai-card { border-color: #b58cf2; }
 .mode-card.ai-card .m-jp { color: #7a4fc0; }
 html[data-theme="dark"] .mode-card.ai-card .m-jp { color: #c9a8ff; }
+
+@media (max-width: 760px) {
+  .settings-panel .row { grid-template-columns: 104px minmax(0, 1fr) 46px; font-size: .86rem; gap: 8px; }
+  .settings-panel .row.check { grid-template-columns: 22px minmax(0, 1fr); }
+  .settings-panel .row.sel { grid-template-columns: 104px minmax(0, 1fr); }
+}

@@ -1149,17 +1149,17 @@
     return '<h3>せってい · Settings</h3><p class="sub">Voice, theme and microphone — changes are saved automatically. Progress is in the Progress tab.</p>' +
       '<div class="settings-panel">' +
       '<div class="ref-group">Theme</div>' +
-      '<label class="row"><span>Theme</span>' + optHtml('set-theme', [['light', 'Light (warm paper)'], ['dark', 'Dark'], ['auto', 'Match system']], s.theme || 'light') + S1 + '</label>' +
+      '<label class="row sel"><span>Theme</span>' + optHtml('set-theme', [['light', 'Light (warm paper)'], ['dark', 'Dark'], ['auto', 'Match system']], s.theme || 'light') + '</label>' +
       '<div class="ref-group">Voice (TTS)</div>' +
       '<div id="tts-status" class="fine tts-status">' + esc(ttsStatusText()) + '</div>' +
-      '<label class="row"><span>Voice engine</span>' + optHtml('set-tts', [['auto', 'Neural if available'], ['system', 'System / browser voice']], s.tts || 'auto') + S1 + '</label>' +
+      '<label class="row sel"><span>Voice engine</span>' + optHtml('set-tts', [['auto', 'Neural if available'], ['system', 'System / browser voice']], s.tts || 'auto') + '</label>' +
       '<label class="row"><span>Voice speed</span><input id="set-rate" type="range" min="0.6" max="1.1" step="0.05"><output id="set-rate-out"></output></label>' +
       '<label class="row check"><input id="set-autospeak" type="checkbox"><span>Play each question aloud automatically</span></label>' +
       '<div class="ref-group">Questions</div>' +
-      '<label class="row"><span>Show questions in</span>' + optHtml('set-script', [['kanji', 'Kanji + kana reading'], ['kana', 'Kana first (kanji below)']], s.script || 'kanji') + S1 + '</label>' +
+      '<label class="row sel"><span>Show questions in</span>' + optHtml('set-script', [['kanji', 'Kanji + kana reading'], ['kana', 'Kana first (kanji below)']], s.script || 'kanji') + '</label>' +
       '<label class="row"><span>Review / new mix</span><input id="set-ratio" type="range" min="0.4" max="0.9" step="0.05"><output id="set-ratio-out"></output></label>' +
       '<div class="ref-group">Microphone</div>' +
-      '<label class="row"><span>Microphone</span><select id="set-mic"><option value="">System default</option></select>' + S1 + '</label>' +
+      '<label class="row sel"><span>Microphone</span><select id="set-mic"><option value="">System default</option></select></label>' +
       '<div class="row mic-test-row"><button id="mic-test" class="btn" type="button">🎤 Test microphone</button><span id="mic-test-out" class="fine"></span></div>' +
       '<div id="mic-meter" class="mic-meter" hidden><div id="mic-level" class="mic-level"></div></div>' +
       '<p class="fine">Speech recognition uses the system default input (Windows: Settings → System → Sound → Input). The test shows which device is live. No romaji anywhere — readings are always in kana.</p>' +
