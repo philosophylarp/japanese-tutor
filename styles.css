@@ -266,6 +266,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .drawer-body h3 { margin: 0 0 6px; font-family: var(--serif); font-size: 1.15rem; }
 .drawer-body .sub { color: var(--muted); font-size: .84rem; margin: 0 0 16px; line-height: 1.55; }
 .ref-item { padding: 9px 0; border-bottom: 1px dashed var(--line); }
+.kanji-card { display: grid; grid-template-columns: 54px 1fr; gap: 12px; align-items: center; }
+.kanji-char { font-family: var(--jp); font-size: 2.3rem; text-align: center; color: var(--accent); }
+.kanji-word { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; padding: 3px 0; }
 .ref-item:last-child { border-bottom: 0; }
 .ref-jp { font-family: var(--jp); font-size: 1.02rem; font-weight: 600; }
 [data-speak] { cursor: pointer; }

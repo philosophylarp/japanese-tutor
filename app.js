@@ -1041,8 +1041,9 @@
 
   /* ---------- drawer / reference ---------- */
   var TABS = [
-    ['settings', 'Settings'], ['progress', 'Progress'], ['phrases', 'Phrases'], ['intro', 'Self-intro'],
-    ['strategies', 'Strategies'], ['vocab', 'Vocab'], ['patterns', 'Patterns'],
+    ['speaking', 'Speaking'], ['phrases', 'Useful phrases'], ['kanji', 'Kanji'], ['vocab', 'Words'],
+    ['settings', 'Settings'], ['progress', 'Progress'], ['intro', 'Self-intro'],
+    ['strategies', 'Strategies'], ['patterns', 'Patterns'],
     ['verbs', 'Verbs'], ['milestones', 'Goals']
   ];
 
@@ -1173,6 +1174,16 @@
   function drawerHtml(tab) {
     if (tab === 'settings') return settingsHtml();
     if (tab === 'progress') return progressHtml();
+    if (tab === 'speaking') {
+      return '<h3>はなす · Speaking practice</h3><p class="sub">Build real conversation one small answer at a time. Say your answer aloud with the microphone, or type it if you prefer.</p>' +
+        '<div class="ref-item"><div class="ref-group">Start here</div><div class="ref-en">I ask a simple question. You answer in Japanese. Then we review the meaning together.</div>' +
+        '<button type="button" class="btn primary" data-drawer="start-speaking">Start guided speaking</button></div>' +
+        (SRV.ai ? '<div class="ref-item"><div class="ref-group">Free conversation</div><div class="ref-en">Have a less structured chat in Japanese with the local AI conversation partner.</div>' +
+        '<button type="button" class="btn" data-drawer="start-ai">Start AI conversation</button></div>' : '') +
+        '<div class="ref-group">Try saying these</div>' + D.phrases.slice(0, 8).map(function (p) {
+          return '<div class="ref-item"><div class="ref-jp" data-speak="' + esc(p.jap) + '">' + esc(p.jap) + '</div><div class="ref-read">' + esc(p.reading) + '</div><div class="ref-en">' + esc(p.meaning) + '</div></div>';
+        }).join('');
+    }
     if (tab === 'phrases') {
       return '<h3>じっさいに つかう フレーズ</h3><p class="sub">Corrections and essential phrases from the pack. Tap any Japanese to hear it.</p>' +
         D.phrases.map(function (p) {
@@ -1212,6 +1223,23 @@
           '<div class="ref-en">' + esc(v.meaning) + '</div></div>';
       });
       return out;
+    }
+    if (tab === 'kanji') {
+      var kanjiWords = {};
+      D.vocab.forEach(function (v) {
+        Array.from(String(v.jap || '')).forEach(function (ch) {
+          if (/^[\u4e00-\u9faf]$/.test(ch)) {
+            kanjiWords[ch] = kanjiWords[ch] || [];
+            if (kanjiWords[ch].length < 4) kanjiWords[ch].push(v);
+          }
+        });
+      });
+      return '<h3>はじめての 漢字 · Beginner kanji</h3><p class="sub">Learn each character inside familiar words. The kana shown is how to read the whole word; kanji can sound different in other words.</p>' +
+        Object.keys(kanjiWords).sort().map(function (ch) {
+          return '<div class="ref-item kanji-card"><div class="kanji-char">' + esc(ch) + '</div><div>' + kanjiWords[ch].map(function (v) {
+            return '<div class="kanji-word"><span class="ref-jp" data-speak="' + esc(v.jap) + '">' + esc(v.jap) + '</span> <span class="ref-read">' + esc(v.reading) + '</span><span class="ref-en">' + esc(v.meaning) + '</span></div>';
+          }).join('') + '</div></div>';
+        }).join('');
     }
     if (tab === 'patterns') {
       return '<h3>こたえの かたち</h3><p class="sub">Reusable frames — the point of the pack is patterns, not memorised sentences.</p>' +
@@ -1699,6 +1727,8 @@
       var act = e.target.closest('[data-drawer]');
       if (!act) return;
       var a = act.getAttribute('data-drawer');
+      if (a === 'start-speaking') { closeDrawer(); startSession('guided'); return; }
+      if (a === 'start-ai') { closeDrawer(); startSession('ai'); return; }
       if (a === 'export') exportProgress();
       if (a === 'import') { var f = $('#import-file'); if (f) f.click(); }
       if (a === 'reset') resetProgress();
