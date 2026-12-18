@@ -81,7 +81,7 @@ Everything is plain HTML/CSS/JS.
   you force the system voice.
 - **Home button** 🏠 slides the chat away and returns to the start screen (with an animation).
 
-## Local AI conversation (Qwen3.5-4B on this PC)
+## Local AI conversation (Qwen3.5-4B on your PC)
 
 - New mode **「AI かいわ」 AI conversation** (grey-purple card): speak or type freely and a local
   LLM answers in simple Japanese with kana + English and at most one correction per turn.
