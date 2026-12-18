@@ -138,7 +138,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .phone-text .fine { margin-top: 10px; }
 
 /* ---------- chat screen ---------- */
-.chat-screen { width: min(100% - 32px, 1320px); max-width: none; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: column; height: calc(100vh - 63px); height: calc(100dvh - 63px); }
+.chat-screen { width: min(100% - 32px, 1600px); max-width: none; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: column; height: calc(100vh - 63px); height: calc(100dvh - 63px); }
 .chat-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 4px 10px; gap: 10px; }
 .chat-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); white-space: nowrap; }
@@ -157,6 +157,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
   box-shadow: 0 8px 22px -20px rgba(60, 40, 20, .5);
 }
 .msg.tutor.qcard { padding: 16px 20px 18px; border-color: #dccdb6; }
+.msg.tutor { width: min(100%, 900px); }
+.msg.feedback { width: min(100%, 900px); }
 .msg.learner {
   align-self: flex-end; max-width: 78%;
   background: #2a241f; color: #f7f1e6;
