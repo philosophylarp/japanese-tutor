@@ -418,6 +418,7 @@
   function msgHtml(m) {
     if (m.role === 'learner') {
       return '<div class="msg learner"><div class="learner-text">' + esc(m.text) + '</div>' +
+        (m.meaning ? '<div class="learner-meaning">' + esc(m.meaning) + '</div>' : '') +
         '<div class="via">' + (m.via === 'mic' ? '🎤 recognised' : (m.via === 'chip' ? 'question picked' : '⌨ typed')) + '</div></div>';
     }
     if (m.role === 'feedback') {
@@ -939,7 +940,7 @@
     var q = cur.q;
     cur.helped++;
     cur.assisted = true;
-    pushMsg({ role: 'learner', text: 'わかりません。', via: 'text' });
+    pushMsg({ role: 'learner', text: 'わかりません。', meaning: 'I don’t know / I don’t understand.', via: 'text' });
     var msg = findMsg(cur.msgId);
     if (msg) msg.reveal.jp = true;
 
@@ -1001,6 +1002,7 @@
     updateTurnStat();
     tutorReply([
       { jp: 'だいじょうぶです。こたえの れいを みてみましょう。', reading: 'だいじょうぶです。こたえの れいを みてみましょう。', english: 'That’s okay. Here is an example answer.' },
+      { jp: q.jap, reading: q.reading, english: 'The question: ' + q.english },
       { jp: model.jap, reading: model.reading || null, english: q.id === 'INTRO' ? 'Example introduction. Replace the bracketed details with your own. よろしくお願いします is a polite greeting at the end.' : 'Example answer. Replace any ［ ］ part with your own detail. You can just read it, then try the next question.' }
     ], { showEnglish: true, q: q });
     speakText(model.jap, 0.7);

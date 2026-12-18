@@ -164,6 +164,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
   padding: 11px 16px 8px;
 }
 .learner-text { font-family: var(--jp); font-size: 1.08rem; white-space: pre-wrap; }
+.learner-meaning { margin-top: 3px; font-size: .78rem; color: rgba(255,255,255,.8); }
 .msg.learner .via { font-size: .68rem; color: #b7ab9b; margin-top: 4px; text-align: right; letter-spacing: .04em; }
 
 .q-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; font-size: .7rem; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
