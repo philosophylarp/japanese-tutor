@@ -490,7 +490,7 @@
     (m.blocks || []).forEach(function (b, i) {
       inner += (i > 0 ? '<div class="block">' : '<div class="block">') + blockHtml(b, m) + '</div>';
     });
-    return '<div class="msg tutor' + (m.qcard ? ' qcard' : '') + '">' + inner + '</div>';
+    return '<div class="msg tutor' + (m.qcard ? ' qcard' : '') + '"' + (m.qcard && m.q ? ' data-question-id="' + esc(m.q.id) + '"' : '') + '>' + inner + '</div>';
   }
 
   function renderChat() {
@@ -1799,7 +1799,14 @@
         renderChat(); return;
       }
       var sp = e.target.closest('[data-act="replay"]');
-      if (sp && cur && cur.q) { speakText(cur.q.jap); return; }
+      if (sp) {
+        var card = sp.closest('[data-question-id]');
+        var qid = card && card.getAttribute('data-question-id');
+        var source = qid ? messages.find(function (mm) { return mm.qcard && mm.q && String(mm.q.id) === qid; }) : null;
+        if (source && source.q) speakText(source.q.jap);
+        else if (cur && cur.q) speakText(cur.q.jap);
+        return;
+      }
       var act = e.target.closest('[data-action]');
       if (!act) return;
       var a = act.getAttribute('data-action');
