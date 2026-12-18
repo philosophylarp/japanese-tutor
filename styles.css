@@ -354,6 +354,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .ms-detail { color: var(--muted); font-size: .85rem; margin-top: 2px; }
 .ms-list { margin: 6px 0 0; padding-left: 18px; }
 .reading.kanji { opacity: .75; }
+.qcard .furigana-reading { margin: 2px 0 4px; display: flex; flex-wrap: wrap; gap: 8px; }
+.qcard .furigana-reading span { font-family: var(--ui); font-size: .68rem; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
 select { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit; }
 
 /* --- hover gloss, mic settings, home button (small fixes) --- */

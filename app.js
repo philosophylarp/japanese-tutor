@@ -36,13 +36,13 @@
    * ------------------------------------------------------------------ */
   var MODES = {
     guided: {
-      name: 'Guided practice', jp: 'ガイド', reveal: 'after',
-      sub: 'Read the Japanese question. Answer the question in Japanese by speaking or typing — do not translate or repeat the prompt.',
+      name: 'Reply in Japanese', jp: 'にほんごで こたえる', reveal: 'after',
+      sub: 'Practise answering the question in Japanese. Type or say a short reply of your own.',
       filter: function () { return true; }
     },
     meaning: {
-      name: 'Meaning check', jp: 'いみを あてる', reveal: 'hidden',
-      sub: 'Read or listen to Japanese, then tell me what it means in English. Type or speak your guess; the answer appears when you send it.',
+      name: 'Guess the meaning', jp: 'いみを あてる', reveal: 'hidden',
+      sub: 'Read or listen to the Japanese, then type or say what you think it means in English. The translation appears after you send your guess.',
       filter: function () { return true; }
     },
     listening: {
@@ -81,7 +81,7 @@
       filter: function () { return true; }
     }
   };
-  var MODE_ORDER = ['guided', 'meaning', 'listening', 'ai', 'school', 'free', 'travel', 'review'];
+  var MODE_ORDER = ['meaning', 'guided', 'listening', 'ai', 'school', 'free', 'travel', 'review'];
 
   /* ------------------------------------------------------------------ *
    * Save data
@@ -89,7 +89,7 @@
   function defaultSave() {
     return {
       v: 1,
-      settings: { mode: 'guided', rate: 0.85, autoSpeak: true, reviewRatio: 0.7, script: 'kanji', micId: '', theme: 'light', tts: 'auto' },
+      settings: { mode: 'meaning', rate: 0.85, autoSpeak: true, reviewRatio: 0.7, script: 'kanji', micId: '', theme: 'light', tts: 'auto' },
       progress: {}, recent: [], probeRecent: [],
       totals: { turns: 0, askbacks: 0, sessions: 0 },
       daily: {}, sessions: []
@@ -104,6 +104,7 @@
       if (!s || s.v !== 1) return;
       save = Object.assign(defaultSave(), s);
       save.settings = Object.assign(defaultSave().settings, s.settings || {});
+      if (save.settings.mode === 'guided') save.settings.mode = 'meaning';
       save.totals = Object.assign({ turns: 0, askbacks: 0, sessions: 0 }, s.totals || {});
     } catch (e) { console.warn('load failed', e); }
   }
@@ -416,6 +417,10 @@
     var sub = kana ? b.jp : b.reading;
     var html = '';
     if (m.qcard) html += metaHtml(m.q, m.script);
+    if (m.qcard && !kana && sub) {
+      if (!rv.reading) html += '<div class="reading locked">よみかた — hidden until you answer</div>';
+      else html += '<div class="reading kanji furigana-reading"><span>よみかた</span>' + esc(sub) + '</div>';
+    }
     if (big) {
       if (m.qcard && !rv.jp) {
         html += '<div class="jp-big jp-hidden">🎧 リスニング<span>Listen first, then answer. Press 「あ よみかた」 if you need the reading.</span></div>';
@@ -424,7 +429,7 @@
         html += '<div class="jp-big"' + tAttr + '>' + glossHtml(big) + '</div>';
       }
     }
-    if (sub) {
+    if (sub && (!m.qcard || kana)) {
       if (m.qcard && !rv.reading) html += '<div class="reading locked">' + (kana ? 'かんじ' : 'よみかた') + ' — hidden until you answer</div>';
       else html += '<div class="reading' + (kana ? ' kanji' : '') + '">' + esc(sub) + '</div>';
     }
@@ -434,10 +439,10 @@
     }
     if (m.qcard) {
       var task = S && S.mode === 'meaning'
-        ? 'Tell me what this Japanese means in English. Type or speak your guess, then press Send to check.'
+        ? 'Type or say the English meaning, then press Send to check your guess.'
         : (S && S.mode === 'listening'
           ? 'Listen to the Japanese, then answer the question in Japanese. Speak or type your own answer; do not translate or repeat the question.'
-          : 'Answer the question in Japanese. Say or type your own answer; do not translate or repeat the question. A short answer is fine. After you send it, I’ll show the meaning and then ask the next question.');
+          : 'Answer in Japanese. Type or say your own short reply.');
       html += '<div class="question-task"><b>Your turn</b><span>' + task + '</span></div>';
     }
     return html;
@@ -452,7 +457,7 @@
     if (m.role === 'feedback') {
       var meaningCheck = m.kind === 'meaning';
       return '<div class="msg feedback">' +
-        (m.questionJp ? '<div class="fb-question"><div class="fb-label">The question</div><div class="fb-q-jp">' + esc(m.questionJp) + '</div><div class="fb-q-en">' + esc(m.questionEn || '') + '</div></div>' : '') +
+        (m.questionJp && !meaningCheck ? '<div class="fb-question"><div class="fb-label">The question</div><div class="fb-q-jp">' + esc(m.questionJp) + '</div><div class="fb-q-en">' + esc(m.questionEn || '') + '</div></div>' : '') +
         '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Your guess' : 'You said') + '</div><div class="fb-said">' + esc(m.said) + '</div></div>' +
         '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Meaning' : 'More natural') + '</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
         (m.why ? '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Next' : 'Why') + '</div><div class="fb-why">' + esc(m.why) + '</div></div>' : '') + '</div>';
@@ -613,7 +618,7 @@
    * Session flow
    * ------------------------------------------------------------------ */
   function startSession(modeId, scope) {
-    modeId = MODES[modeId] ? modeId : 'guided';
+    modeId = MODES[modeId] ? modeId : 'meaning';
     S = {
       mode: modeId, scope: scope || null, asked: {}, askedList: [], turns: 0, askbacks: 0, sinceAsk: 0,
       items: [], corrections: 0, helped: 0, clean: 0, startedAt: Date.now(), probes: {}, ended: false,
@@ -639,9 +644,11 @@
     pushMsg({ role: 'system', text: 'New session · ' + MODES[modeId].name + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
     renderChat();
     if (MODES[modeId].ai) { startAiSession(); return; }
-    tutorReply([
-      { jp: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', reading: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', english: 'Hello! I’m Sakura. Let’s practise together.' }
-    ], { showEnglish: true });
+    if (modeId !== 'meaning') {
+      tutorReply([
+        { jp: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', reading: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', english: 'Hello! I’m Sakura. Let’s practise together.' }
+      ], { showEnglish: true });
+    }
 
     if (MODES[modeId].intro) askQuestion(INTRO_Q);
     else nextQuestion();
@@ -655,7 +662,7 @@
 
   function askQuestion(q) {
     if (!S || S.ended) return;
-    var rv = { jp: MODES[S.mode].reveal !== 'hidden' || q.id === 'INTRO' || S.mode === 'meaning', reading: false, english: false };
+    var rv = { jp: MODES[S.mode].reveal !== 'hidden' || q.id === 'INTRO' || S.mode === 'meaning', reading: S.mode === 'meaning', english: false };
     var m = pushMsg({ role: 'tutor', blocks: [{ jp: q.jap, reading: q.reading, english: q.english }], qcard: true, q: q, reveal: rv, script: save.settings.script });
     cur = { q: q, msgId: m.id, helped: 0, assisted: false, attempts: 0, answered: false };
     S.asked[q.id] = 1;
@@ -722,8 +729,7 @@
     if (msg) { msg.reveal.jp = true; msg.reveal.reading = true; msg.reveal.english = true; }
     S.turns++; countDaily(); updateTurnStat();
     pushMsg({ role: 'feedback', kind: 'meaning', questionJp: q.jap, questionEn: '', said: text,
-      natural: q.english, why: 'Meaning check: compare your guess with the translation. This round is for understanding, not speaking or grammar scoring.' });
-    pushMsg({ role: 'note', text: 'When you are ready, choose “Next question”.' });
+      natural: q.english, why: '' });
     renderChat(); updateHelperState();
   }
 
