@@ -37,12 +37,17 @@
   var MODES = {
     guided: {
       name: 'Guided practice', jp: 'ガイド', reveal: 'after',
-      sub: 'Beginner-friendly: see the question, answer in Japanese, then see its meaning and feedback before the next question.',
+      sub: 'Read the Japanese question. Answer the question in Japanese by speaking or typing — do not translate or repeat the prompt.',
+      filter: function () { return true; }
+    },
+    meaning: {
+      name: 'Meaning check', jp: 'いみを あてる', reveal: 'hidden',
+      sub: 'Read or listen to Japanese, then tell me what it means in English. Type or speak your guess; the answer appears when you send it.',
       filter: function () { return true; }
     },
     listening: {
       name: 'Listening first', jp: 'リスニング', reveal: 'hidden',
-      sub: 'Hear Japanese only. Answer by voice or typing — the text and reading appear after you answer.',
+      sub: 'Listen to the Japanese question, then answer it in Japanese by speaking or typing. This is conversation practice, not a translation test.',
       filter: function () { return true; }
     },
     school: {
@@ -76,7 +81,7 @@
       filter: function () { return true; }
     }
   };
-  var MODE_ORDER = ['guided', 'listening', 'ai', 'school', 'free', 'travel', 'review'];
+  var MODE_ORDER = ['guided', 'meaning', 'listening', 'ai', 'school', 'free', 'travel', 'review'];
 
   /* ------------------------------------------------------------------ *
    * Save data
@@ -164,6 +169,7 @@
   }
   var SRV = { tts: false, ttsVoice: 'ja-JP-NanamiNeural', ai: false, aiModel: '', checked: false };
   var srvAudio = null;
+  var ttsError = false;
 
   function stopAudio() {
     if (srvAudio) { try { srvAudio.pause(); } catch (e) { /* ignore */ } srvAudio = null; }
@@ -200,9 +206,9 @@
         if (srvAudio) { srvAudio.pause(); srvAudio = null; }
         var a = new Audio('/api/tts?rate=' + Number(spd).toFixed(2) + '&text=' + encodeURIComponent(clean));
         srvAudio = a;
-        a.onerror = function () { synthSpeak(clean, spd); };
+        a.onerror = function () { ttsError = true; updateVoiceStatus(); synthSpeak(clean, spd); };
         var p = a.play();
-        if (p && p.catch) p.catch(function () { synthSpeak(clean, spd); });
+        if (p && p.catch) p.catch(function () { ttsError = true; updateVoiceStatus(); synthSpeak(clean, spd); });
         return;
       } catch (e) { /* fall through to system voice */ }
     }
@@ -218,6 +224,11 @@
     if (!box) return;
     var spd = Number(save.settings.rate).toFixed(2).replace(/0$/, '');
     var eng = ttsEngineLabel();
+    if (ttsError) {
+      box.className = 'voice-status warn';
+      box.textContent = 'The neural voice could not play; using the PC system voice instead. Check your internet connection and Voice engine in Settings.';
+      return;
+    }
     if (eng === 'android') {
       box.className = 'voice-status';
       box.textContent = 'Audio voice: Android text-to-speech (日本語) · speed ' + spd;
@@ -248,12 +259,18 @@
   /* ------------------------------------------------------------------ *
    * Speech: STT
    * ------------------------------------------------------------------ */
-  var rec = null, recActive = false, recFinal = '';
+  var rec = null, recActive = false, recFinal = '', recBase = '', nativeFinal = '';
+  function appendSpeech(base, spoken) {
+    base = String(base || '').trim(); spoken = String(spoken || '').trim();
+    if (!base) return spoken;
+    if (!spoken) return base;
+    return base + (/[。！？、\s]$/.test(base) ? '' : '、') + spoken;
+  }
   function startMic() {
     if (window.AndroidSTT && typeof window.AndroidSTT.start === 'function') {
       if (recActive) { try { window.AndroidSTT.stop(); } catch (e) { /* ignore */ } recActive = false; updateMicUI(); return; }
-      recActive = true; updateMicUI();
-      setRecNote('Listening… speak Japanese, then pause.');
+      recBase = $('#input').value || ''; nativeFinal = ''; recActive = true; updateMicUI();
+      setRecNote(S && S.mode === 'meaning' ? 'Listening… say your English guess.' : 'Listening… speak Japanese, then pause.');
       try { window.AndroidSTT.start(); } catch (e) {
         recActive = false; updateMicUI();
         setRecNote('Could not start the microphone: ' + (e && e.message ? e.message : e), true);
@@ -268,18 +285,18 @@
     if (recActive) { try { rec.stop(); } catch (e) {} return; }
     try {
       rec = new SR();
-      rec.lang = 'ja-JP';
+      rec.lang = S && S.mode === 'meaning' ? 'en-NZ' : 'ja-JP';
       rec.interimResults = true;
-      rec.continuous = false;
+      rec.continuous = true;
       rec.maxAlternatives = 1;
-      recFinal = '';
+      recBase = $('#input').value || ''; recFinal = '';
       rec.onresult = function (ev) {
         var interim = '';
         for (var i = ev.resultIndex; i < ev.results.length; i++) {
           var t = ev.results[i][0].transcript;
           if (ev.results[i].isFinal) recFinal += t; else interim += t;
         }
-        $('#input').value = (recFinal + interim).trim();
+        $('#input').value = appendSpeech(recBase, recFinal + interim);
         if (interim) setRecNote('きいています… ' + interim);
       };
       rec.onerror = function (ev) {
@@ -302,7 +319,7 @@
       };
       rec.start();
       recActive = true; updateMicUI();
-      setRecNote('Listening… speak Japanese, then pause.');
+      setRecNote(S && S.mode === 'meaning' ? 'Listening… say your English guess.' : 'Listening… speak Japanese, then pause.');
     } catch (e) {
       recActive = false; updateMicUI();
       setRecNote('Could not start the microphone: ' + (e && e.message ? e.message : e), true);
@@ -325,7 +342,10 @@
   // Callbacks pushed from the Android APK bridge (MainActivity.java -> evaluateJavascript)
   window.__jtSttResult = function (text, isFinal) {
     text = String(text == null ? '' : text).trim();
-    if (text) $('#input').value = text;
+    if (text) {
+      if (isFinal) nativeFinal = text;
+      $('#input').value = appendSpeech(recBase, isFinal ? (nativeFinal || text) : (nativeFinal + text));
+    }
     if (isFinal) {
       recActive = false; updateMicUI();
       if (text) setRecNote('Recognised: 「' + text + '」 — check it, fix it if needed, then press おくる. (Speech recognition is not always right.)');
@@ -412,6 +432,14 @@
       if (rv.english) html += '<div class="english">' + esc(b.english) + '</div>';
       else if (m.qcard) html += '<div class="english locked">English — hidden until you answer</div>';
     }
+    if (m.qcard) {
+      var task = S && S.mode === 'meaning'
+        ? 'Tell me what this Japanese means in English. Type or speak your guess, then press Send to check.'
+        : (S && S.mode === 'listening'
+          ? 'Listen to the Japanese, then answer the question in Japanese. Speak or type your own answer; do not translate or repeat the question.'
+          : 'Answer the question in Japanese. Say or type your own answer; do not translate or repeat the question. A short answer is fine. After you send it, I’ll show the meaning and then ask the next question.');
+      html += '<div class="question-task"><b>Your turn</b><span>' + task + '</span></div>';
+    }
     return html;
   }
 
@@ -422,11 +450,12 @@
         '<div class="via">' + (m.via === 'mic' ? '🎤 recognised' : (m.via === 'chip' ? 'question picked' : '⌨ typed')) + '</div></div>';
     }
     if (m.role === 'feedback') {
+      var meaningCheck = m.kind === 'meaning';
       return '<div class="msg feedback">' +
         (m.questionJp ? '<div class="fb-question"><div class="fb-label">The question</div><div class="fb-q-jp">' + esc(m.questionJp) + '</div><div class="fb-q-en">' + esc(m.questionEn || '') + '</div></div>' : '') +
-        '<div class="fb-row"><div class="fb-label">You said</div><div class="fb-said">' + esc(m.said) + '</div></div>' +
-        '<div class="fb-row"><div class="fb-label">More natural</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
-        '<div class="fb-row"><div class="fb-label">Why</div><div class="fb-why">' + esc(m.why) + '</div></div></div>';
+        '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Your guess' : 'You said') + '</div><div class="fb-said">' + esc(m.said) + '</div></div>' +
+        '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Meaning' : 'More natural') + '</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
+        (m.why ? '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Next' : 'Why') + '</div><div class="fb-why">' + esc(m.why) + '</div></div>' : '') + '</div>';
     }
     if (m.role === 'typing') return '<div class="msg typing">' + esc(m.text) + '</div>';
     if (m.role === 'tip') return '<div class="msg tip"><span aria-hidden="true">💡</span><div>' + esc(m.text) + '</div></div>';
@@ -626,7 +655,7 @@
 
   function askQuestion(q) {
     if (!S || S.ended) return;
-    var rv = { jp: MODES[S.mode].reveal !== 'hidden' || q.id === 'INTRO', reading: false, english: false };
+    var rv = { jp: MODES[S.mode].reveal !== 'hidden' || q.id === 'INTRO' || S.mode === 'meaning', reading: false, english: false };
     var m = pushMsg({ role: 'tutor', blocks: [{ jp: q.jap, reading: q.reading, english: q.english }], qcard: true, q: q, reveal: rv, script: save.settings.script });
     cur = { q: q, msgId: m.id, helped: 0, assisted: false, attempts: 0, answered: false };
     S.asked[q.id] = 1;
@@ -653,12 +682,18 @@
     $$('#helper button').forEach(function (b) {
       var act = b.getAttribute('data-act');
       var always = (act === 'replay' || act === 'slow' || act === 'english' || act === 'reading');
+      if (cur && S && S.mode === 'meaning' && (act === 'help' || act === 'dunno' || (act === 'english' && !cur.answered))) { b.disabled = true; return; }
       if (cur && cur.ai && (act === 'reading' || act === 'english')) { b.disabled = true; return; }
       b.disabled = !acceptInput() || (!awaiting && !always);
     });
-    $('#send').disabled = !acceptInput();
-    $('#input').disabled = !acceptInput();
-    $('#mic').disabled = !acceptInput();
+    var meaningNext = !!(cur && cur.answered && S && S.mode === 'meaning');
+    $('#send').disabled = !acceptInput() || !awaiting;
+    $('#input').disabled = !acceptInput() || !awaiting;
+    $('#mic').disabled = !acceptInput() || !awaiting;
+    $('#input').placeholder = S && S.mode === 'meaning' ? 'Type the English meaning…' : 'Answer in Japanese…';
+    $('#mic').title = S && S.mode === 'meaning' ? 'Speak your English guess' : 'Speak your Japanese answer';
+    var skipBtn = $('#helper [data-act="skip"]');
+    if (skipBtn) { skipBtn.textContent = meaningNext ? 'Next question →' : 'つぎへ →'; skipBtn.title = meaningNext ? 'Continue to the next meaning question' : 'Skip this question'; skipBtn.disabled = !acceptInput() || (!awaiting && !meaningNext); }
   }
 
   /* ---------- handling learner answers ---------- */
@@ -676,8 +711,20 @@
     if (pendingAskBack) { handleAskBack(text); return; }
     if (S && MODES[S.mode] && MODES[S.mode].ai) { handleAiAnswer(text); return; }
     if (!cur || cur.answered) { renderChat(); return; }
+    if (S.mode === 'meaning') { handleMeaningAnswer(text); return; }
     if (cur.q.id === 'INTRO') { handleIntroAnswer(text); return; }
     handleAnswer(text);
+  }
+
+  function handleMeaningAnswer(text) {
+    var q = cur.q, msg = findMsg(cur.msgId);
+    cur.answered = true;
+    if (msg) { msg.reveal.jp = true; msg.reveal.reading = true; msg.reveal.english = true; }
+    S.turns++; countDaily(); updateTurnStat();
+    pushMsg({ role: 'feedback', kind: 'meaning', questionJp: q.jap, questionEn: '', said: text,
+      natural: q.english, why: 'Meaning check: compare your guess with the translation. This round is for understanding, not speaking or grammar scoring.' });
+    pushMsg({ role: 'note', text: 'When you are ready, choose “Next question”.' });
+    renderChat(); updateHelperState();
   }
 
   function handleAnswer(text) {
@@ -737,7 +784,7 @@
       item.note = 'fix: ' + a.corrections[0].natural;
       after.push({ role: 'feedback', questionJp: q.jap, questionEn: q.english, said: a.corrections[0].said, natural: a.corrections[0].natural, why: a.corrections[0].why });
     }
-    else after.push({ role: 'feedback', questionJp: q.jap, questionEn: q.english, said: text, natural: 'Your answer was understood.', why: 'No change needed. Read the question and meaning here before moving on.' });
+    else after.push({ role: 'note', text: 'That answers the question. Check the question’s English meaning above, then try the next one.' });
     if (cur.helped > 0) { S.helped++; item.note = item.note || 'needed help'; }
     if (!a.corrections.length && a.quality >= 3) S.clean++;
     if (q.id === 'INTRO' && a.intro) {
@@ -971,7 +1018,9 @@
   }
 
   function skipQuestion() {
-    if (!S || S.ended || !cur || cur.answered) return;
+    if (!S || S.ended || !cur) return;
+    if (S.mode === 'meaning' && cur.answered) { nextQuestion(); return; }
+    if (cur.answered) return;
     if (MODES[S.mode] && MODES[S.mode].ai) { aiSkip(); return; }
     pushMsg({ role: 'system', text: 'Skipped — not counted.' });
     cur.answered = true;
@@ -1157,7 +1206,7 @@
       '<label class="row sel"><span>Theme</span>' + optHtml('set-theme', [['light', 'Light (warm paper)'], ['dark', 'Dark'], ['auto', 'Match system']], s.theme || 'light') + '</label>' +
       '<div class="ref-group">Voice (TTS)</div>' +
       '<div id="tts-status" class="fine tts-status">' + esc(ttsStatusText()) + '</div>' +
-      '<label class="row sel"><span>Voice engine</span>' + optHtml('set-tts', [['auto', 'Neural if available'], ['system', 'System / browser voice']], s.tts || 'auto') + '</label>' +
+      '<label class="row sel"><span>Voice engine</span>' + optHtml('set-tts', [['auto', 'Neural voice (more natural; internet required)'], ['system', 'System voice (works offline)']], s.tts || 'auto') + '</label>' +
       '<label class="row"><span>Voice speed</span><input id="set-rate" type="range" min="0.6" max="1.1" step="0.05"><output id="set-rate-out"></output></label>' +
       '<label class="row check"><input id="set-autospeak" type="checkbox"><span>Play each question aloud automatically</span></label>' +
       '<div class="ref-group">Questions</div>' +
