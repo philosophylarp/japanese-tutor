@@ -41,13 +41,13 @@
       filter: function () { return true; }
     },
     meaning: {
-      name: 'Guess the meaning', jp: 'いみを あてる', reveal: 'hidden',
-      sub: 'Read or listen to the Japanese, then type or say what you think it means in English. The translation appears after you send your guess.',
+      name: 'Guess the meaning', jp: 'いみを あてる', reveal: 'after',
+      sub: 'Read the Japanese question, then type or say what it means in English. The translation appears after you answer.',
       filter: function () { return true; }
     },
     listening: {
       name: 'Listening first', jp: 'リスニング', reveal: 'hidden',
-      sub: 'Listen to the Japanese question, then answer it in Japanese by speaking or typing. This is conversation practice, not a translation test.',
+      sub: 'Listen with the Japanese text hidden. Guess its English meaning; the Japanese and translation appear after you answer.',
       filter: function () { return true; }
     },
     school: {
@@ -77,11 +77,16 @@
     },
     ai: {
       name: 'AI conversation', jp: 'AI かいわ', reveal: 'after', ai: true,
-      sub: 'Speak or type freely with a local AI (Qwen3.5-4B running on this PC). It replies in simple Japanese, shows kana + English, and fixes one thing at a time.',
+      sub: 'Have an open Japanese chat. Sakura responds to what you mean and only fixes mistakes that make your meaning unclear.',
+      filter: function () { return true; }
+    },
+    test: {
+      name: 'No-hint test', jp: 'テスト', reveal: 'after',
+      sub: 'Translate each Japanese question into English without kana, replay, hints or a model answer. The translation appears after you answer.',
       filter: function () { return true; }
     }
   };
-  var MODE_ORDER = ['meaning', 'guided', 'listening', 'ai', 'school', 'free', 'travel', 'review'];
+  var MODE_ORDER = ['listening', 'guided', 'meaning', 'ai', 'review', 'test'];
 
   /* ------------------------------------------------------------------ *
    * Save data
@@ -271,7 +276,7 @@
     if (window.AndroidSTT && typeof window.AndroidSTT.start === 'function') {
       if (recActive) { try { window.AndroidSTT.stop(); } catch (e) { /* ignore */ } recActive = false; updateMicUI(); return; }
       recBase = $('#input').value || ''; nativeFinal = ''; recActive = true; updateMicUI();
-      setRecNote(S && S.mode === 'meaning' ? 'Listening… say your English guess.' : 'Listening… speak Japanese, then pause.');
+      setRecNote(isEnglishPractice() ? 'Listening… say the English meaning.' : 'Listening… speak Japanese, then pause.');
       try { window.AndroidSTT.start(); } catch (e) {
         recActive = false; updateMicUI();
         setRecNote('Could not start the microphone: ' + (e && e.message ? e.message : e), true);
@@ -286,7 +291,7 @@
     if (recActive) { try { rec.stop(); } catch (e) {} return; }
     try {
       rec = new SR();
-      rec.lang = S && S.mode === 'meaning' ? 'en-NZ' : 'ja-JP';
+      rec.lang = isEnglishPractice() ? 'en-NZ' : 'ja-JP';
       rec.interimResults = true;
       rec.continuous = true;
       rec.maxAlternatives = 1;
@@ -320,7 +325,7 @@
       };
       rec.start();
       recActive = true; updateMicUI();
-      setRecNote(S && S.mode === 'meaning' ? 'Listening… say your English guess.' : 'Listening… speak Japanese, then pause.');
+      setRecNote(isEnglishPractice() ? 'Listening… say the English meaning.' : 'Listening… speak Japanese, then pause.');
     } catch (e) {
       recActive = false; updateMicUI();
       setRecNote('Could not start the microphone: ' + (e && e.message ? e.message : e), true);
@@ -367,8 +372,8 @@
     return '<div class="q-meta"><span class="qid"' + (q.id === 'INTRO' ? ' title="Self-introduction"' : '') + '>' + (q.id === 'INTRO' ? 'じこしょうかい' : '#' + esc(q.id)) + '</span>' +
       '<span class="dot">·</span><span>' + esc(cat.name) + '</span>' +
       '<span class="dot">·</span><span>' + esc(q.level === 'A1_stretch' ? 'A1 stretch' : 'A1') + '</span>' +
-      '<button type="button" class="speak-btn" data-act="replay" title="Play this question">▶ きく</button>' +
-      '<button type="button" class="speak-btn" data-act="flip" title="Toggle kana / kanji">' + (script === 'kana' ? 'かんじで' : 'かなで') + '</button></div>';
+      (S && S.mode === 'test' ? '' : '<button type="button" class="speak-btn" data-act="replay" title="Play this question">▶ きく</button>' +
+      '<button type="button" class="speak-btn" data-act="flip" title="Toggle kana / kanji">' + (script === 'kana' ? 'かんじで' : 'かなで') + '</button>') + '</div>';
   }
 
   /* Hover-to-translate: wrap known vocabulary words in the Japanese text with a tooltip
@@ -417,7 +422,7 @@
     var sub = kana ? b.jp : b.reading;
     var html = '';
     if (m.qcard) html += metaHtml(m.q, m.script);
-    if (m.qcard && !kana && sub) {
+    if (m.qcard && !kana && sub && !(S && S.mode === 'test' && !rv.reading)) {
       if (!rv.reading) html += '<div class="reading locked">よみかた — hidden until you answer</div>';
       else html += '<div class="reading kanji furigana-reading"><span>よみかた</span>' + esc(sub) + '</div>';
     }
@@ -438,11 +443,13 @@
       else if (m.qcard) html += '<div class="english locked">English — hidden until you answer</div>';
     }
     if (m.qcard) {
-      var task = S && S.mode === 'meaning'
-        ? 'Type or say the English meaning, then press Send to check your guess.'
-        : (S && S.mode === 'listening'
-          ? 'Listen to the Japanese, then answer the question in Japanese. Speak or type your own answer; do not translate or repeat the question.'
-          : 'Answer in Japanese. Type or say your own short reply.');
+      var task = S && S.mode === 'test'
+        ? 'No hints: type the English meaning, then press Send to reveal the translation.'
+        : (S && S.mode === 'meaning'
+          ? 'Type or say the English meaning, then press Send to check your guess.'
+          : (S && S.mode === 'listening'
+            ? 'Listen, then type or say what the Japanese means in English.'
+            : 'Answer in Japanese. Type or say your own short reply.'));
       html += '<div class="question-task"><b>Your turn</b><span>' + task + '</span></div>';
     }
     return html;
@@ -459,7 +466,7 @@
       return '<div class="msg feedback">' +
         (m.questionJp && !meaningCheck ? '<div class="fb-question"><div class="fb-label">The question</div><div class="fb-q-jp">' + esc(m.questionJp) + '</div><div class="fb-q-en">' + esc(m.questionEn || '') + '</div></div>' : '') +
         '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Your guess' : 'You said') + '</div><div class="fb-said">' + esc(m.said) + '</div></div>' +
-        '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Meaning' : 'More natural') + '</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
+        '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Translation' : 'More natural') + '</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
         (m.why ? '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Next' : 'Why') + '</div><div class="fb-why">' + esc(m.why) + '</div></div>' : '') + '</div>';
     }
     if (m.role === 'typing') return '<div class="msg typing">' + esc(m.text) + '</div>';
@@ -634,6 +641,7 @@
     chatEl0.hidden = false;
     chatEl0.classList.remove('entering', 'leaving'); void chatEl0.offsetWidth; chatEl0.classList.add('entering');
     $('#mode-chip').textContent = MODES[modeId].jp + ' · ' + MODES[modeId].name;
+    $('#btn-new').hidden = false;
     $('#chips').innerHTML = '';
     setRecNote('');
     updateTurnStat();
@@ -644,7 +652,7 @@
     pushMsg({ role: 'system', text: 'New session · ' + MODES[modeId].name + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
     renderChat();
     if (MODES[modeId].ai) { startAiSession(); return; }
-    if (modeId !== 'meaning') {
+    if (['meaning', 'listening', 'test'].indexOf(modeId) < 0) {
       tutorReply([
         { jp: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', reading: 'こんにちは！ わたしは さくらです。いっしょに れんしゅうしましょう。', english: 'Hello! I’m Sakura. Let’s practise together.' }
       ], { showEnglish: true });
@@ -663,14 +671,14 @@
   function askQuestion(q) {
     if (!S || S.ended) return;
     var rv = { jp: MODES[S.mode].reveal !== 'hidden' || q.id === 'INTRO' || S.mode === 'meaning', reading: S.mode === 'meaning', english: false };
-    var m = pushMsg({ role: 'tutor', blocks: [{ jp: q.jap, reading: q.reading, english: q.english }], qcard: true, q: q, reveal: rv, script: save.settings.script });
+    var m = pushMsg({ role: 'tutor', blocks: [{ jp: q.jap, reading: q.reading, english: q.english }], qcard: true, q: q, reveal: rv, script: S.mode === 'test' ? 'kanji' : save.settings.script });
     cur = { q: q, msgId: m.id, helped: 0, assisted: false, attempts: 0, answered: false };
     S.asked[q.id] = 1;
     S.askedList.push(q.id);
     if (q.id !== 'INTRO') pg(q.id).lastAsked = Date.now();
     renderChat();
     updateHelperState();
-    if (save.settings.autoSpeak) speakText(q.jap);
+    if (save.settings.autoSpeak && S.mode !== 'test') speakText(q.jap);
   }
 
   function nextQuestion() {
@@ -683,22 +691,27 @@
   function acceptInput() {
     return S && !S.ended;
   }
+  function isEnglishPractice() {
+    return !!(S && ['meaning', 'listening', 'test'].indexOf(S.mode) >= 0);
+  }
 
   function updateHelperState() {
     var awaiting = !!(cur && !cur.answered && !pendingAskBack && acceptInput());
     $$('#helper button').forEach(function (b) {
       var act = b.getAttribute('data-act');
+      var mode = S && S.mode;
+      var translation = isEnglishPractice();
+      b.hidden = (mode === 'test' && !(act === 'skip' && cur && cur.answered)) || (translation && (act === 'help' || act === 'reading' || act === 'english'));
       var always = (act === 'replay' || act === 'slow' || act === 'english' || act === 'reading');
-      if (cur && S && S.mode === 'meaning' && (act === 'help' || act === 'dunno' || (act === 'english' && !cur.answered))) { b.disabled = true; return; }
       if (cur && cur.ai && (act === 'reading' || act === 'english')) { b.disabled = true; return; }
       b.disabled = !acceptInput() || (!awaiting && !always);
     });
-    var meaningNext = !!(cur && cur.answered && S && S.mode === 'meaning');
+    var meaningNext = !!(cur && cur.answered && isEnglishPractice());
     $('#send').disabled = !acceptInput() || !awaiting;
     $('#input').disabled = !acceptInput() || !awaiting;
     $('#mic').disabled = !acceptInput() || !awaiting;
-    $('#input').placeholder = S && S.mode === 'meaning' ? 'Type the English meaning…' : 'Answer in Japanese…';
-    $('#mic').title = S && S.mode === 'meaning' ? 'Speak your English guess' : 'Speak your Japanese answer';
+    $('#input').placeholder = isEnglishPractice() ? 'Type the English meaning…' : 'Answer in Japanese…';
+    $('#mic').title = isEnglishPractice() ? 'Speak your English guess' : 'Speak your Japanese answer';
     var skipBtn = $('#helper [data-act="skip"]');
     if (skipBtn) { skipBtn.textContent = meaningNext ? 'Next question →' : 'つぎへ →'; skipBtn.title = meaningNext ? 'Continue to the next meaning question' : 'Skip this question'; skipBtn.disabled = !acceptInput() || (!awaiting && !meaningNext); }
   }
@@ -718,7 +731,7 @@
     if (pendingAskBack) { handleAskBack(text); return; }
     if (S && MODES[S.mode] && MODES[S.mode].ai) { handleAiAnswer(text); return; }
     if (!cur || cur.answered) { renderChat(); return; }
-    if (S.mode === 'meaning') { handleMeaningAnswer(text); return; }
+    if (isEnglishPractice()) { handleMeaningAnswer(text); return; }
     if (cur.q.id === 'INTRO') { handleIntroAnswer(text); return; }
     handleAnswer(text);
   }
@@ -728,6 +741,7 @@
     cur.answered = true;
     if (msg) { msg.reveal.jp = true; msg.reveal.reading = true; msg.reveal.english = true; }
     S.turns++; countDaily(); updateTurnStat();
+    S.items.push({ qid: q.id, jap: q.jap, en: q.english, note: 'meaning checked', quality: 0 });
     pushMsg({ role: 'feedback', kind: 'meaning', questionJp: q.jap, questionEn: '', said: text,
       natural: q.english, why: '' });
     renderChat(); updateHelperState();
@@ -1025,7 +1039,7 @@
 
   function skipQuestion() {
     if (!S || S.ended || !cur) return;
-    if (S.mode === 'meaning' && cur.answered) { nextQuestion(); return; }
+    if (isEnglishPractice() && cur.answered) { nextQuestion(); return; }
     if (cur.answered) return;
     if (MODES[S.mode] && MODES[S.mode].ai) { aiSkip(); return; }
     pushMsg({ role: 'system', text: 'Skipped — not counted.' });
@@ -1040,6 +1054,16 @@
     if (!acceptInput() || !cur || cur.answered || pendingAskBack) return;
     if (MODES[S.mode] && MODES[S.mode].ai) { submit('わかりません。', 'text'); return; }
     var q = cur.q;
+    if (isEnglishPractice()) {
+      cur.answered = true; cur.assisted = true; cur.helped++;
+      var answerMsg = findMsg(cur.msgId);
+      if (answerMsg) { answerMsg.reveal.jp = true; answerMsg.reveal.reading = true; answerMsg.reveal.english = true; }
+      S.turns++; countDaily(); updateTurnStat();
+      S.items.push({ qid: q.id, jap: q.jap, en: q.english, note: 'answer revealed', quality: 0 });
+      pushMsg({ role: 'feedback', kind: 'meaning', questionJp: q.jap, questionEn: '', said: 'I don’t know yet', natural: q.english, why: '' });
+      renderChat(); updateHelperState();
+      return;
+    }
     cur.answered = true; cur.assisted = true; cur.helped++;
     var msg = findMsg(cur.msgId);
     if (msg) { msg.reveal.jp = true; msg.reveal.reading = true; msg.reveal.english = true; }
@@ -1097,15 +1121,16 @@
   }
 
   /* ---------- drawer / reference ---------- */
-  var TABS = [
+  var LEARN_TABS = [
     ['speaking', 'Speaking'], ['phrases', 'Useful phrases'], ['kanji', 'Kanji'], ['vocab', 'Words'],
-    ['settings', 'Settings'], ['progress', 'Progress'], ['intro', 'Self-intro'],
-    ['strategies', 'Strategies'], ['patterns', 'Patterns'],
+    ['intro', 'Self-intro'], ['strategies', 'Strategies'], ['patterns', 'Patterns'],
     ['verbs', 'Verbs'], ['milestones', 'Goals']
   ];
+  var drawerSection = 'learn';
 
   function openDrawer(tab) {
     drawerTab = tab || drawerTab;
+    drawerSection = drawerTab === 'progress' ? 'progress' : (drawerTab === 'settings' ? 'settings' : 'learn');
     var d = $('#drawer'), sc = $('#scrim');
     d.hidden = false; sc.hidden = false;
     renderDrawer();
@@ -1156,11 +1181,11 @@
     var meetOk = meet >= 2, hobOk = hob >= 2, frOk = fr >= 2;
     var trav = cnt('travel_places_directions');
     return [
-      { title: 'Milestone 1 — Self-introduction', jp: 'じこしょうかい', en: 'Introduce yourself without reading, and handle five follow-up questions.', mode: 'school', done: introN >= 7, detail: introN + '/9 parts covered (name, age, NZ, school, hobbies, family…)' },
-      { title: 'Milestone 2 — School conversation', jp: 'がっこう', en: 'Answer questions about school, subjects, hobbies and family; ask two back.', mode: 'school', done: schoolStrong >= 5 && askedBack, detail: schoolStrong + '/5 school topics strong · ' + (askedBack ? 'asked back ✓' : 'ask a question back') },
+      { title: 'Milestone 1 — Self-introduction', jp: 'じこしょうかい', en: 'Introduce yourself without reading, and handle five follow-up questions.', mode: 'guided', done: introN >= 7, detail: introN + '/9 parts covered (name, age, NZ, school, hobbies, family…)' },
+      { title: 'Milestone 2 — School conversation', jp: 'がっこう', en: 'Answer questions about school, subjects, hobbies and family; ask two back.', mode: 'guided', done: schoolStrong >= 5 && askedBack, detail: schoolStrong + '/5 school topics strong · ' + (askedBack ? 'asked back ✓' : 'ask a question back') },
       { title: 'Milestone 3 — Conversation repair', jp: 'ききなおし', en: 'Use わかりません, もう一度お願いします, ゆっくり話してください, どういう意味ですか, 英語でお願いします.', mode: 'guided', done: repair >= 5, detail: repair + '/20 clarifying questions practised' },
-      { title: 'Milestone 4 — Visitor chat', jp: 'こうりゅう', en: 'A short exchange about meetings, hobbies and friends, with help when needed.', mode: 'free', done: meetOk && hobOk && frOk, detail: (meetOk ? 1 : 0) + (hobOk ? 1 : 0) + (frOk ? 1 : 0) + '/3 topics practised (meetings, hobbies, friends)' },
-      { title: 'Milestone 5 — Japan interactions', jp: 'りょこう', en: 'Ask where things are, understand directions, ask what’s recommended, order, ask a price.', mode: 'travel', done: trav >= 8, detail: trav + '/20 travel questions practised' }
+      { title: 'Milestone 4 — Visitor chat', jp: 'こうりゅう', en: 'A short exchange about meetings, hobbies and friends, with help when needed.', mode: 'ai', done: meetOk && hobOk && frOk, detail: (meetOk ? 1 : 0) + (hobOk ? 1 : 0) + (frOk ? 1 : 0) + '/3 topics practised (meetings, hobbies, friends)' },
+      { title: 'Milestone 5 — Japan interactions', jp: 'りょこう', en: 'Ask where things are, understand directions, ask what’s recommended, order, ask a price.', mode: 'listening', done: trav >= 8, detail: trav + '/20 travel questions practised' }
     ];
   }
   function nextMilestone() {
@@ -1172,7 +1197,7 @@
     var plan = [];
     var weak = weakIds(20);
     if (weak.length) plan.push({ jp: 'ふくしゅう', en: 'Review ' + Math.min(weak.length, 10) + ' shaky question' + (weak.length === 1 ? '' : 's'), mode: 'review' });
-    plan.push({ jp: 'リスニング', en: 'Listening first — 5 questions, reading only after you answer', mode: 'listening' });
+    plan.push({ jp: 'リスニング', en: 'Listen, then guess the English meaning of 5 questions', mode: 'listening' });
     var nm = nextMilestone();
     if (nm) plan.push({ jp: nm.jp, en: nm.en, mode: nm.mode });
     return plan;
@@ -1180,9 +1205,9 @@
 
   function renderDrawer() {
     var tabsEl = $('#drawer-tabs');
-    tabsEl.innerHTML = TABS.map(function (t) {
+    tabsEl.innerHTML = drawerSection === 'learn' ? LEARN_TABS.map(function (t) {
       return '<button type="button" class="tab' + (t[0] === drawerTab ? ' on' : '') + '" data-tab="' + t[0] + '">' + esc(t[1]) + '</button>';
-    }).join('');
+    }).join('') : '<span class="drawer-section-label">' + (drawerSection === 'progress' ? 'Progress' : 'Settings') + '</span>';
     $('#drawer-body').innerHTML = drawerHtml(drawerTab);
     syncSettings();
     if (drawerTab === 'settings') refreshMicList();
@@ -1234,8 +1259,8 @@
     if (tab === 'speaking') {
       return '<h3>はなす · Speaking practice</h3><p class="sub">Build real conversation one small answer at a time. Say your answer aloud with the microphone, or type it if you prefer.</p>' +
         '<div class="ref-item"><div class="ref-group">Start here</div><div class="ref-en">I ask a simple question. You answer in Japanese. Then we review the meaning together.</div>' +
-        '<button type="button" class="btn primary" data-drawer="start-speaking">Start guided speaking</button></div>' +
-        (SRV.ai ? '<div class="ref-item"><div class="ref-group">Free conversation</div><div class="ref-en">Have a less structured chat in Japanese with the local AI conversation partner.</div>' +
+        '<button type="button" class="btn primary" data-drawer="start-speaking">Start replying in Japanese</button></div>' +
+        (SRV.ai ? '<div class="ref-item"><div class="ref-group">AI conversation</div><div class="ref-en">Chat freely in Japanese with Sakura, who responds to your meaning.</div>' +
         '<button type="button" class="btn" data-drawer="start-ai">Start AI conversation</button></div>' : '') +
         '<div class="ref-group">Try saying these</div>' + D.phrases.slice(0, 8).map(function (p) {
           return '<div class="ref-item"><div class="ref-jp" data-speak="' + esc(p.jap) + '">' + esc(p.jap) + '</div><div class="ref-read">' + esc(p.reading) + '</div><div class="ref-en">' + esc(p.meaning) + '</div></div>';
@@ -1458,6 +1483,7 @@
   function renderStart() {
     var grid = $('#mode-grid');
     if (!grid) return;
+    var newBtn = $('#btn-new'); if (newBtn) newBtn.hidden = true;
     grid.innerHTML = MODE_ORDER.filter(function (id) { return id !== 'ai' || SRV.ai; }).map(function (id) {
       var m = MODES[id];
       var n = poolFor(id).length;
@@ -1655,9 +1681,11 @@
   /* ------------------------------------------------------------------ *
    * Local AI conversation (llama.cpp + Qwen3.5-4B, proxied by serve.py)
    * ------------------------------------------------------------------ */
-  var AI_SYSTEM = 'You are さくら (Sakura), a friendly Japanese conversation tutor for a beginner learner (CEFR A1; from New Zealand; in high school; likes philosophy and chess). ' +
-    'Speak in very simple, natural, polite Japanese (です/ます), kana-friendly, using short sentences: 1-2 per turn. Ask at most ONE short question. ' +
-    'Never use romaji in Japanese text. If the student writes in English, reply briefly in simple Japanese and show the Japanese sentence they could use. ' +
+  var AI_SYSTEM = 'You are さくら (Sakura), a friendly Japanese conversation partner for a beginner (CEFR A1). Do not assume or comment on the learner’s age, school, gender, hobbies, or life details unless they tell you. ' +
+    'Speak in simple, natural Japanese (です/ます), kana-friendly, with short sentences. Ask at most ONE short question. ' +
+    'Never use romaji in Japanese text. Respond to the learner’s meaning first. If they say they understood one part but not another, explain the unclear part briefly in English and ask what they want explained; do not correct their Japanese in that turn. ' +
+    'Only correct mistakes that change meaning or when the learner asks. Respect the learner’s chosen first-person words: 僕 (boku) is valid masculine style, not an error. Never praise someone for being an adult or claim their age makes them an adult. ' +
+    'If the student writes in English, reply briefly in simple Japanese and show the Japanese sentence they could use. ' +
     'Always answer with a single JSON object, no markdown, with exactly these keys: ' +
     '{"reply_jp": "your Japanese reply", "reply_kana": "the same reply written only in hiragana/katakana (katakana stays katakana)", "reply_en": "English translation", ' +
     '"correction_you": "the student sentence if it has a real mistake, else empty string", "correction_better": "a natural corrected version, else empty string", "correction_why": "short English explanation of the fix, else empty string"}. ' +
@@ -1705,8 +1733,8 @@
         return;
       }
       S.aiHist.push({ role: 'assistant', content: data.reply_jp });
-      if (data.correction_better) {
-        pushMsg({ role: 'feedback', said: data.correction_you || text, natural: data.correction_better, why: data.correction_why || '' });
+      if (data.correction_better && data.correction_you && data.correction_why) {
+        pushMsg({ role: 'feedback', said: data.correction_you, natural: data.correction_better, why: data.correction_why });
       }
       tutorReply([{ jp: data.reply_jp, reading: (data.reply_kana && data.reply_kana !== data.reply_jp) ? data.reply_kana : null, english: data.reply_en || null }], { showEnglish: true });
       speakText(data.reply_jp);
@@ -1848,6 +1876,11 @@
 
     // composer
     $('#send').addEventListener('click', function () { submit($('#input').value, 'text'); });
+    $('#input').addEventListener('input', function () {
+      if (!recActive) return;
+      recBase = $('#input').value || '';
+      recFinal = ''; nativeFinal = '';
+    });
     $('#input').addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit($('#input').value, 'text'); }
     });

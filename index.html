@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=meaningflow1">
+<link rel="stylesheet" href="styles.css?v=meaningflow2">
 </head>
 <body>
 <header class="top">
@@ -27,7 +27,7 @@
     <button id="btn-settings" class="ghost" type="button" title="Settings — voice, theme, microphone"><span class="jp-s">設定</span> ⚙<span class="hide-sm"> Settings</span></button>
     <button id="btn-progress" class="ghost" type="button"><span class="jp-s">進捗</span> Progress</button>
     <button id="btn-ref" class="ghost" type="button"><span class="jp-s">まなぶ</span> Learn</button>
-    <button id="btn-new" class="ghost" type="button"><span class="jp-s">あたらしい</span> New<span class="hide-sm"> session</span></button>
+    <button id="btn-new" class="ghost" type="button" hidden title="End this session and choose a different practice">Change practice</button>
   </nav>
 </header>
 
@@ -35,7 +35,7 @@
   <section class="hero">
     <p class="kicker">にほんご かいわ · A1</p>
     <h2>Understand a Japanese question, one at a time.</h2>
-    <p class="lede">Listen to or read the Japanese, then type or say its English meaning. The translation appears after you send your guess. Choose <b>Reply in Japanese</b> when you want to practise answering in Japanese.</p>
+    <p class="lede">Choose a practice: listen and guess the English meaning, read and translate, or answer in Japanese. The no-hint test checks what you remember.</p>
     <div id="voice-status" class="voice-status"></div>
   </section>
 
@@ -55,7 +55,7 @@
       <span id="turn-stat" class="head-stat"></span>
     </div>
     <div class="chat-head-right">
-      <button id="btn-home" class="ghost small" type="button" title="Back to the home screen (ends the session)">🏠 ホーム<span class="hide-sm"> Home</span></button>
+      <button id="btn-home" class="ghost small" type="button" title="End this session and return to choose a practice">← Back to practice modes</button>
       <button id="btn-end" class="ghost small" type="button">End session</button>
     </div>
   </div>
@@ -68,11 +68,11 @@
       <button type="button" data-act="reading" title="Show the kana reading">あ よみかた</button>
       <button type="button" data-act="english" title="Show the English meaning">A English</button>
       <button type="button" data-act="help" title="Say you don’t understand">？ わかりません</button>
-      <button type="button" data-act="dunno" title="I don’t know — show me a model answer and move on">🤷 I don’t know</button>
+      <button type="button" data-act="dunno" title="Show me the answer">🤷 Show answer</button>
       <button type="button" data-act="skip" title="Skip this question">つぎへ →</button>
     </div>
     <div class="composer">
-      <button id="mic" class="mic" type="button" title="Speak your answer (Japanese)">🎤</button>
+      <button id="mic" class="mic" type="button" title="Speak your answer">🎤</button>
       <input id="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Answer in Japanese…">
       <button id="send" class="send" type="button" title="Send (Enter)">おくる →</button>
     </div>
@@ -90,8 +90,8 @@
 <div id="scrim" class="scrim" hidden></div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="data.js?v=meaningflow1"></script>
-<script src="engine.js?v=meaningflow1"></script>
-<script src="app.js?v=meaningflow1"></script>
+<script src="data.js?v=meaningflow2"></script>
+<script src="engine.js?v=meaningflow2"></script>
+<script src="app.js?v=meaningflow2"></script>
 </body>
 </html>
