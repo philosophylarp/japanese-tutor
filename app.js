@@ -37,7 +37,7 @@
   var MODES = {
     guided: {
       name: 'Guided practice', jp: 'ガイド', reveal: 'after',
-      sub: 'See the Japanese, answer, then get the kana reading, English and up to two corrections.',
+      sub: 'Beginner-friendly: see the question, answer in Japanese, then see its meaning and feedback before the next question.',
       filter: function () { return true; }
     },
     listening: {
@@ -422,6 +422,7 @@
     }
     if (m.role === 'feedback') {
       return '<div class="msg feedback">' +
+        (m.questionJp ? '<div class="fb-question"><div class="fb-label">The question</div><div class="fb-q-jp">' + esc(m.questionJp) + '</div><div class="fb-q-en">' + esc(m.questionEn || '') + '</div></div>' : '') +
         '<div class="fb-row"><div class="fb-label">You said</div><div class="fb-said">' + esc(m.said) + '</div></div>' +
         '<div class="fb-row"><div class="fb-label">More natural</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
         '<div class="fb-row"><div class="fb-label">Why</div><div class="fb-why">' + esc(m.why) + '</div></div></div>';
@@ -733,8 +734,9 @@
       S.corrections++;
       S.mistakeIds[q.id] = 1;
       item.note = 'fix: ' + a.corrections[0].natural;
-      after.push({ role: 'feedback', said: a.corrections[0].said, natural: a.corrections[0].natural, why: a.corrections[0].why });
+      after.push({ role: 'feedback', questionJp: q.jap, questionEn: q.english, said: a.corrections[0].said, natural: a.corrections[0].natural, why: a.corrections[0].why });
     }
+    else after.push({ role: 'feedback', questionJp: q.jap, questionEn: q.english, said: text, natural: 'Your answer was understood.', why: 'No change needed. Read the question and meaning here before moving on.' });
     if (cur.helped > 0) { S.helped++; item.note = item.note || 'needed help'; }
     if (!a.corrections.length && a.quality >= 3) S.clean++;
     if (q.id === 'INTRO' && a.intro) {
@@ -998,8 +1000,8 @@
     S.items.push({ qid: q.id, jap: q.jap, en: q.english, note: 'didn\'t know — model: ' + model.jap, quality: 1 });
     updateTurnStat();
     tutorReply([
-      { jp: 'だいじょうぶです。こたえは こうです。', reading: 'だいじょうぶです。こたえは こうです。', english: 'No problem — here’s how you could answer.' },
-      { jp: model.jap, reading: model.reading || null, english: q.id === 'INTRO' ? 'Model self-introduction (a template — swap [NAME], [AGE], [PLACE], [SCHOOL], [HOBBIES] for your own details). The last line よろしくお願いします (yoroshiku onegaishimasu) means “nice to meet you / please treat me well”.' : 'Model answer — swap the ［ ］ parts for your own details.' }
+      { jp: 'だいじょうぶです。こたえの れいを みてみましょう。', reading: 'だいじょうぶです。こたえの れいを みてみましょう。', english: 'That’s okay. Here is an example answer.' },
+      { jp: model.jap, reading: model.reading || null, english: q.id === 'INTRO' ? 'Example introduction. Replace the bracketed details with your own. よろしくお願いします is a polite greeting at the end.' : 'Example answer. Replace any ［ ］ part with your own detail. You can just read it, then try the next question.' }
     ], { showEnglish: true, q: q });
     speakText(model.jap, 0.7);
     renderChat();
