@@ -94,7 +94,7 @@
   function defaultSave() {
     return {
       v: 1,
-      settings: { mode: 'meaning', rate: 0.85, autoSpeak: true, reviewRatio: 0.7, script: 'kanji', micId: '', theme: 'light', tts: 'auto' },
+      settings: { mode: 'listening', rate: 0.85, autoSpeak: true, reviewRatio: 0.7, script: 'kanji', micId: '', theme: 'light', tts: 'auto' },
       progress: {}, recent: [], probeRecent: [],
       totals: { turns: 0, askbacks: 0, sessions: 0 },
       daily: {}, sessions: []
@@ -467,7 +467,7 @@
         (m.questionJp && !meaningCheck ? '<div class="fb-question"><div class="fb-label">The question</div><div class="fb-q-jp">' + esc(m.questionJp) + '</div><div class="fb-q-en">' + esc(m.questionEn || '') + '</div></div>' : '') +
         '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Your guess' : 'You said') + '</div><div class="fb-said">' + esc(m.said) + '</div></div>' +
         '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Translation' : 'More natural') + '</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
-        (m.why ? '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Next' : 'Why') + '</div><div class="fb-why">' + esc(m.why) + '</div></div>' : '') + '</div>';
+        (m.why ? '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Compare' : 'Why') + '</div><div class="fb-why">' + esc(m.why) + '</div></div>' : '') + (meaningCheck && !m.rated ? '<div class="meaning-rate"><div>After comparing, how well did you understand it?</div><div class="meaning-rate-actions"><button type="button" data-review-mark="got" data-qid="' + esc(m.qid) + '">Got it</button><button type="button" data-review-mark="partial" data-qid="' + esc(m.qid) + '">Partly</button><button type="button" data-review-mark="missed" data-qid="' + esc(m.qid) + '">Missed it</button></div></div>' : (meaningCheck ? '<div class="meaning-rate">Saved · ' + esc(m.ratingLabel || '') + '</div>' : '')) + '</div>';
     }
     if (m.role === 'typing') return '<div class="msg typing">' + esc(m.text) + '</div>';
     if (m.role === 'tip') return '<div class="msg tip"><span aria-hidden="true">💡</span><div>' + esc(m.text) + '</div></div>';
@@ -742,8 +742,7 @@
     if (msg) { msg.reveal.jp = true; msg.reveal.reading = true; msg.reveal.english = true; }
     S.turns++; countDaily(); updateTurnStat();
     S.items.push({ qid: q.id, jap: q.jap, en: q.english, note: 'meaning checked', quality: 0 });
-    pushMsg({ role: 'feedback', kind: 'meaning', questionJp: q.jap, questionEn: '', said: text,
-      natural: q.english, why: '' });
+    pushMsg({ role: 'feedback', kind: 'meaning', qid: q.id, questionJp: q.jap, questionEn: '', said: text, natural: q.english, why: '', rated: false });
     renderChat(); updateHelperState();
   }
 
@@ -1059,8 +1058,10 @@
       var answerMsg = findMsg(cur.msgId);
       if (answerMsg) { answerMsg.reveal.jp = true; answerMsg.reveal.reading = true; answerMsg.reveal.english = true; }
       S.turns++; countDaily(); updateTurnStat();
-      S.items.push({ qid: q.id, jap: q.jap, en: q.english, note: 'answer revealed', quality: 0 });
-      pushMsg({ role: 'feedback', kind: 'meaning', questionJp: q.jap, questionEn: '', said: 'I don’t know yet', natural: q.english, why: '' });
+      var p = pg(q.id); p.n++; p.bad++; p.conf = Math.max(0, p.conf - 1); p.last = todayStr();
+      save.recent.unshift(q.id); save.recent = save.recent.filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 30); persist();
+      S.items.push({ qid: q.id, jap: q.jap, en: q.english, note: 'Missed — added to review', quality: 0 });
+      pushMsg({ role: 'feedback', kind: 'meaning', qid: q.id, questionJp: q.jap, questionEn: '', said: 'I don’t know yet', natural: q.english, why: '', rated: true, ratingLabel: 'Missed — added to review' });
       renderChat(); updateHelperState();
       return;
     }
@@ -1840,6 +1841,21 @@
         if (source && source.q) speakText(source.q.jap);
         else if (cur && cur.q) speakText(cur.q.jap);
         return;
+      }
+      var mark = e.target.closest('[data-review-mark]');
+      if (mark) {
+        var item = messages.find(function (mm) { return mm.role === 'feedback' && mm.kind === 'meaning' && mm.qid === mark.getAttribute('data-qid') && !mm.rated; });
+        if (!item) return;
+        var p = pg(item.qid), grade = mark.getAttribute('data-review-mark');
+        p.n++; p.last = todayStr();
+        if (grade === 'got') { p.ok++; p.conf = Math.min(5, p.conf + 1); item.ratingLabel = 'Got it'; }
+        else if (grade === 'partial') { p.conf = Math.max(1, Math.min(3, p.conf)); item.ratingLabel = 'Partly understood'; }
+        else { p.bad++; p.conf = Math.max(0, p.conf - 1); item.ratingLabel = 'Missed — added to review'; }
+        item.rated = true;
+        save.recent.unshift(item.qid); save.recent = save.recent.filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 30);
+        var sessionItem = S && S.items.find(function (it) { return it.qid === item.qid && it.note === 'meaning checked'; });
+        if (sessionItem) { sessionItem.note = item.ratingLabel; sessionItem.quality = grade === 'got' ? 3 : (grade === 'partial' ? 2 : 0); }
+        persist(); renderChat(); renderStart(); return;
       }
       var act = e.target.closest('[data-action]');
       if (!act) return;
