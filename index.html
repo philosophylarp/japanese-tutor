@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=meaningflow3">
+<link rel="stylesheet" href="styles.css?v=learnpage2">
 </head>
 <body>
 <header class="top">
@@ -27,6 +27,7 @@
     <button id="btn-settings" class="ghost" type="button" title="Settings — voice, theme, microphone"><span class="jp-s">設定</span> ⚙<span class="hide-sm"> Settings</span></button>
     <button id="btn-progress" class="ghost" type="button"><span class="jp-s">進捗</span> Progress</button>
     <button id="btn-ref" class="ghost" type="button"><span class="jp-s">まなぶ</span> Learn</button>
+    <button id="btn-learn-back" class="ghost" type="button" hidden>← Back</button>
     <button id="btn-new" class="ghost" type="button" hidden title="End this session and choose a different practice">Change practice</button>
   </nav>
 </header>
@@ -46,6 +47,12 @@
   <section class="start-bottom">
     <div class="card overview-card" id="overview-card"></div>
   </section>
+</main>
+
+<main id="screen-learn" class="learn-screen" hidden>
+  <div class="learn-heading"><div><p class="kicker">REFERENCE · まなぶ</p><h2>Learn</h2><p class="lede">Look up words, phrases, kanji, and useful patterns.</p></div></div>
+  <nav id="learn-tabs" class="learn-tabs" aria-label="Learn categories"></nav>
+  <section id="learn-body" class="learn-body"></section>
 </main>
 
 <main id="screen-chat" class="chat-screen" hidden>
@@ -90,8 +97,8 @@
 <div id="scrim" class="scrim" hidden></div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="data.js?v=meaningflow3"></script>
-<script src="engine.js?v=meaningflow3"></script>
-<script src="app.js?v=meaningflow3"></script>
+<script src="data.js?v=learnpage2"></script>
+<script src="engine.js?v=learnpage2"></script>
+<script src="app.js?v=learnpage2"></script>
 </body>
 </html>

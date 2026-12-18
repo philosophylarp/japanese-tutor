@@ -101,6 +101,8 @@ def parse(path: Path):
     # ---- §7 vocabulary ----------------------------------------------------
     sec7 = section(text, "## 7. Core beginner vocabulary", "## 8. Question bank")
     vocab = []
+    direction_vocab = []
+    direction_phrases = []
     group = ""
     group_lines = []
     cur = []
@@ -110,8 +112,12 @@ def parse(path: Path):
         for cells in rows(cur):
             if len(cells) < 3 or cells[0] in ("Japanese", "Particles and connectors"):
                 continue
-            vocab.append({"jap": clean_md(cells[0]), "reading": clean_md(cells[1]),
-                          "meaning": clean_md(cells[2]), "group": group})
+            if group == "Simple direction phrases (supplemental)":
+                direction_phrases.append({"meaning": clean_md(cells[0]), "jap": clean_md(cells[1]), "reading": clean_md(cells[2]), "note": "Direction phrase"})
+            else:
+                item = {"jap": clean_md(cells[0]), "reading": clean_md(cells[1]),
+                        "meaning": clean_md(cells[2]), "group": group}
+                (direction_vocab if group == "Directions vocabulary (supplemental)" else vocab).append(item)
         cur = []
 
     for ln in sec7.splitlines():
@@ -119,6 +125,9 @@ def parse(path: Path):
         if s.startswith("### "):
             flush()
             group = s[4:].strip()
+        elif s.startswith("#### "):
+            flush()
+            group = s[5:].strip()
         elif s.startswith("|"):
             cur.append(s)
         else:
@@ -209,6 +218,8 @@ def parse(path: Path):
         "grammar": grammar,
         "strategies": strategies,
         "vocab": vocab,
+        "directionVocab": direction_vocab,
+        "directionPhrases": direction_phrases,
         "patterns": patterns,
         "verbs": verbs,
         "endings": endings,

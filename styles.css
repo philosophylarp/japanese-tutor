@@ -460,3 +460,16 @@ html[data-theme="dark"] .mode-card.ai-card .m-jp { color: #c9a8ff; }
 .meaning-rate-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .meaning-rate-actions button { min-height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
 .meaning-rate-actions button:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Full-page Learn reference */
+.learn-screen { max-width: 1120px; min-height: calc(100vh - 64px); margin: 0 auto; padding: 30px 24px 60px; }
+.learn-heading h2 { margin: 0 0 6px; font: 700 clamp(1.8rem, 3vw, 2.5rem)/1.2 var(--serif); }
+.learn-heading .lede { margin-bottom: 20px; }
+.learn-tabs { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
+.learn-tabs .tab { background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 8px 13px; color: var(--ink-2); }
+.learn-tabs .tab.on { background: var(--accent-soft); border-color: #e2b7ab; color: var(--accent-2); font-weight: 650; }
+.learn-body { padding: 18px 0; }
+.kanji-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.kanji-filter { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 8px 14px; }
+.kanji-filter.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-2); font-weight: 650; }
+@media (max-width: 600px) { .learn-screen { padding: 20px 14px 42px; } .learn-tabs .tab { padding: 7px 10px; font-size: .88rem; } }

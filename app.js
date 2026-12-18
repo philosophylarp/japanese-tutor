@@ -152,6 +152,8 @@
   var msgSeq = 1;
   var pendingAskBack = null; // {suggestions:[], tries:0}
   var drawerTab = 'progress';
+  var learnReturnScreen = 'screen-start';
+  var kanjiFilter = 'everyday';
 
   /* ------------------------------------------------------------------ *
    * Speech: TTS
@@ -1213,6 +1215,28 @@
     syncSettings();
     if (drawerTab === 'settings') refreshMicList();
   }
+  function renderLearnPage() {
+    $('#learn-tabs').innerHTML = LEARN_TABS.map(function (t) { return '<button type="button" class="tab' + (t[0] === drawerTab ? ' on' : '') + '" data-tab="' + t[0] + '">' + esc(t[1]) + '</button>'; }).join('');
+    $('#learn-body').innerHTML = drawerHtml(drawerTab);
+  }
+  function openLearnPage() {
+    learnReturnScreen = $('#screen-chat').hidden ? 'screen-start' : 'screen-chat';
+    $('#screen-start').hidden = true; $('#screen-chat').hidden = true; $('#screen-learn').hidden = false;
+    ['btn-settings','btn-progress','btn-ref','btn-new'].forEach(function (id) { var b = $('#' + id); if (b) b.hidden = true; });
+    $('#btn-learn-back').hidden = false;
+    drawerTab = drawerTab === 'progress' || drawerTab === 'settings' ? 'phrases' : drawerTab;
+    renderLearnPage();
+    window.scrollTo(0, 0);
+  }
+  function closeLearnPage() {
+    $('#screen-learn').hidden = true;
+    ['btn-settings','btn-progress','btn-ref'].forEach(function (id) { var b = $('#' + id); if (b) b.hidden = false; });
+    $('#btn-new').hidden = learnReturnScreen === 'screen-start';
+    $('#btn-learn-back').hidden = true;
+    $('#' + learnReturnScreen).hidden = false;
+    window.scrollTo(0, 0);
+  }
+
   function ttsStatusText() {
     var eng = ttsEngineLabel();
     if (eng === 'android') return 'Voice: Android text-to-speech (日本語).';
@@ -1269,7 +1293,7 @@
     }
     if (tab === 'phrases') {
       return '<h3>じっさいに つかう フレーズ</h3><p class="sub">Corrections and essential phrases from the pack. Tap any Japanese to hear it.</p>' +
-        D.phrases.map(function (p) {
+        D.phrases.concat(D.directionPhrases || []).map(function (p) {
           return '<div class="ref-item"><div class="ref-jp" data-speak="' + esc(p.jap) + '">' + esc(p.jap) + '</div>' +
             '<div class="ref-read">' + esc(p.reading) + '</div><div class="ref-en">' + esc(p.meaning) + '</div>' +
             '<div class="ref-note">' + esc(p.note) + '</div></div>';
@@ -1308,21 +1332,29 @@
       return out;
     }
     if (tab === 'kanji') {
-      var kanjiWords = {};
-      D.vocab.forEach(function (v) {
-        Array.from(String(v.jap || '')).forEach(function (ch) {
-          if (/^[\u4e00-\u9faf]$/.test(ch)) {
-            kanjiWords[ch] = kanjiWords[ch] || [];
-            if (kanjiWords[ch].length < 4) kanjiWords[ch].push(v);
-          }
-        });
+      var allVocab = (D.vocab || []).concat(D.directionVocab || []);
+      var filter = kanjiFilter || 'everyday';
+      var travelRe = /station|train|bus|ticket|road|way|place|shop|restaurant|bathroom|toilet|nearby|turn|left|right|straight|intersection|corner|entrance|exit|stairs|hallway|cross/i;
+      var schoolRe = /school|teacher|student|class|lesson|study|book|page|homework|classroom/i;
+      var selected = allVocab.filter(function (v) {
+        var meaning = v.meaning || '';
+        if (filter === 'directions') return v.group === 'Directions vocabulary (supplemental)';
+        if (filter === 'school') return schoolRe.test(meaning) || /学校|先生|学生|授業|教室|宿題|本|ページ/.test(v.jap);
+        if (filter === 'travel') return travelRe.test(meaning) || /駅|電車|バス|切符|道|場所|店|レストラン|トイレ|曲が|まっすぐ|交差点|角|入り口|出口/.test(v.jap);
+        return !schoolRe.test(meaning) && !travelRe.test(meaning) && v.group !== 'Directions vocabulary (supplemental)';
       });
-      return '<h3>はじめての 漢字 · Beginner kanji</h3><p class="sub">Learn each character inside familiar words. The kana shown is how to read the whole word; kanji can sound different in other words.</p>' +
-        Object.keys(kanjiWords).sort().map(function (ch) {
+      var kanjiWords = {};
+      selected.forEach(function (v) { Array.from(String(v.jap || '')).forEach(function (ch) {
+        if (/^[\u4e00-\u9faf]$/.test(ch)) { kanjiWords[ch] = kanjiWords[ch] || []; if (kanjiWords[ch].length < 4) kanjiWords[ch].push(v); }
+      }); });
+      var filters = [['everyday','Everyday'],['school','School'],['travel','Travel'],['directions','Directions']];
+      return '<h3>Kanji in useful words</h3><p class="sub">Filter by where you are likely to hear or use each word. Click a word to hear it.</p>' +
+        '<div class="kanji-filters">' + filters.map(function (f) { return '<button type="button" class="kanji-filter' + (filter === f[0] ? ' on' : '') + '" data-kanji-filter="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="kanji-list">' + Object.keys(kanjiWords).sort().map(function (ch) {
           return '<div class="ref-item kanji-card"><div class="kanji-char">' + esc(ch) + '</div><div>' + kanjiWords[ch].map(function (v) {
             return '<div class="kanji-word"><span class="ref-jp" data-speak="' + esc(v.jap) + '">' + esc(v.jap) + '</span> <span class="ref-read">' + esc(v.reading) + '</span><span class="ref-en">' + esc(v.meaning) + '</span></div>';
           }).join('') + '</div></div>';
-        }).join('');
+        }).join('') + '</div>';
     }
     if (tab === 'patterns') {
       return '<h3>こたえの かたち</h3><p class="sub">Reusable frames — the point of the pack is patterns, not memorised sentences.</p>' +
@@ -1792,7 +1824,11 @@
     // top buttons
     $('#btn-settings').addEventListener('click', function () { openDrawer('settings'); });
     $('#btn-progress').addEventListener('click', function () { openDrawer('progress'); });
-    $('#btn-ref').addEventListener('click', function () { openDrawer('phrases'); });
+    $('#btn-ref').addEventListener('click', openLearnPage);
+    $('#btn-learn-back').addEventListener('click', closeLearnPage);
+    $('#learn-tabs').addEventListener('click', function (e) { var t = e.target.closest('[data-tab]'); if (!t) return; drawerTab = t.getAttribute('data-tab'); renderLearnPage(); });
+    $('#learn-body').addEventListener('click', function (e) { var f = e.target.closest('[data-kanji-filter]'); if (f) { kanjiFilter = f.getAttribute('data-kanji-filter'); renderLearnPage(); return; } var sp = e.target.closest('[data-speak]'); if (sp) speakText(sp.getAttribute('data-speak'), 0.82); var a = e.target.closest('[data-drawer]'); if (a) { var action = a.getAttribute('data-drawer'); closeLearnPage(); if (action === 'start-speaking') startSession('guided'); if (action === 'start-ai') startSession('ai'); } });
+    $('#learn-body').addEventListener('change', function (e) { if (e.target && e.target.id === 'import-file' && e.target.files && e.target.files[0]) importProgress(e.target.files[0]); });
     $('#btn-new').addEventListener('click', function () {
       if (S && !S.ended && S.items.length) { if (!window.confirm('End this session and go back to the start screen?')) return; endSession(false); }
       goStart();

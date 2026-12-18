@@ -3534,6 +3534,166 @@ window.JT_DATA = {
    "group": "Expressions"
   }
  ],
+ "directionVocab": [
+  {
+   "jap": "左",
+   "reading": "ひだり",
+   "meaning": "left",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "右",
+   "reading": "みぎ",
+   "meaning": "right",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "まっすぐ",
+   "reading": "まっすぐ",
+   "meaning": "straight ahead",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "前",
+   "reading": "まえ",
+   "meaning": "in front / ahead",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "後ろ",
+   "reading": "うしろ",
+   "meaning": "behind",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "隣",
+   "reading": "となり",
+   "meaning": "next to",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "近く",
+   "reading": "ちかく",
+   "meaning": "nearby",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "遠く",
+   "reading": "とおく",
+   "meaning": "far away",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "道",
+   "reading": "みち",
+   "meaning": "road / way",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "角",
+   "reading": "かど",
+   "meaning": "corner",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "交差点",
+   "reading": "こうさてん",
+   "meaning": "intersection",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "廊下",
+   "reading": "ろうか",
+   "meaning": "hallway",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "階段",
+   "reading": "かいだん",
+   "meaning": "stairs",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "入り口",
+   "reading": "いりぐち",
+   "meaning": "entrance",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "出口",
+   "reading": "でぐち",
+   "meaning": "exit",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "曲がる",
+   "reading": "まがる",
+   "meaning": "to turn",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "渡る",
+   "reading": "わたる",
+   "meaning": "to cross",
+   "group": "Directions vocabulary (supplemental)"
+  },
+  {
+   "jap": "行く",
+   "reading": "いく",
+   "meaning": "to go",
+   "group": "Directions vocabulary (supplemental)"
+  }
+ ],
+ "directionPhrases": [
+  {
+   "meaning": "Meaning",
+   "jap": "Japanese",
+   "reading": "Reading",
+   "note": "Direction phrase"
+  },
+  {
+   "meaning": "Go straight.",
+   "jap": "まっすぐ行ってください。",
+   "reading": "まっすぐいってください。",
+   "note": "Direction phrase"
+  },
+  {
+   "meaning": "Turn left.",
+   "jap": "左に曲がってください。",
+   "reading": "ひだりにまがってください。",
+   "note": "Direction phrase"
+  },
+  {
+   "meaning": "Turn right at the corner.",
+   "jap": "角を右に曲がってください。",
+   "reading": "かどをみぎにまがってください。",
+   "note": "Direction phrase"
+  },
+  {
+   "meaning": "The bathroom is down the hall on the left.",
+   "jap": "トイレは廊下の左側です。",
+   "reading": "トイレはろうかのひだりがわです。",
+   "note": "Direction phrase"
+  },
+  {
+   "meaning": "Go straight, then turn left.",
+   "jap": "まっすぐ行って、それから左に曲がってください。",
+   "reading": "まっすぐいって、それからひだりにまがってください。",
+   "note": "Direction phrase"
+  },
+  {
+   "meaning": "Is it nearby?",
+   "jap": "近くですか。",
+   "reading": "ちかくですか。",
+   "note": "Direction phrase"
+  },
+  {
+   "meaning": "Is it far from here?",
+   "jap": "ここから遠いですか。",
+   "reading": "ここからとおいですか。",
+   "note": "Direction phrase"
+  }
+ ],
  "patterns": [
   {
    "pattern": "[Noun]です。",

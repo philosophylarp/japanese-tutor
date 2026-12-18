@@ -301,6 +301,43 @@ The goal is to recognise these when heard in simple sentences. Readings are incl
 | お願いします | おねがいします | please / I request it |
 | ください | ください | please give me / please do this |
 
+### Directions vocabulary (supplemental)
+
+These extra words support listening to simple directions and are separate from the original 100-word core list.
+
+| Japanese | Reading | Meaning |
+|---|---|---|
+| 左 | ひだり | left |
+| 右 | みぎ | right |
+| まっすぐ | まっすぐ | straight ahead |
+| 前 | まえ | in front / ahead |
+| 後ろ | うしろ | behind |
+| 隣 | となり | next to |
+| 近く | ちかく | nearby |
+| 遠く | とおく | far away |
+| 道 | みち | road / way |
+| 角 | かど | corner |
+| 交差点 | こうさてん | intersection |
+| 廊下 | ろうか | hallway |
+| 階段 | かいだん | stairs |
+| 入り口 | いりぐち | entrance |
+| 出口 | でぐち | exit |
+| 曲がる | まがる | to turn |
+| 渡る | わたる | to cross |
+| 行く | いく | to go |
+
+#### Simple direction phrases (supplemental)
+
+| Meaning | Japanese | Reading |
+|---|---|---|
+| Go straight. | まっすぐ行ってください。 | まっすぐいってください。 |
+| Turn left. | 左に曲がってください。 | ひだりにまがってください。 |
+| Turn right at the corner. | 角を右に曲がってください。 | かどをみぎにまがってください。 |
+| The bathroom is down the hall on the left. | トイレは廊下の左側です。 | トイレはろうかのひだりがわです。 |
+| Go straight, then turn left. | まっすぐ行って、それから左に曲がってください。 | まっすぐいって、それからひだりにまがってください。 |
+| Is it nearby? | 近くですか。 | ちかくですか。 |
+| Is it far from here? | ここから遠いですか。 | ここからとおいですか。 |
+
 ## 8. Question bank: 200 beginner conversation questions
 
 The app should draw from this bank. Japanese is shown first, followed by a kana reading and English meaning. Some questions use grammar beyond strict first-day A1, but they are useful conversation targets; the app should introduce them gradually and explain them when needed.
