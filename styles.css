@@ -473,3 +473,13 @@ html[data-theme="dark"] .mode-card.ai-card .m-jp { color: #c9a8ff; }
 .kanji-filter { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 8px 14px; }
 .kanji-filter.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-2); font-weight: 650; }
 @media (max-width: 600px) { .learn-screen { padding: 20px 14px 42px; } .learn-tabs .tab { padding: 7px 10px; font-size: .88rem; } }
+
+/* Reading aids stay within the reference card and feedback. */
+.learn-romaji { display:flex; align-items:center; gap:.5rem; margin:.5rem 0 1rem; font-size:.95rem; }
+.learn-reading { display:block; font-family:inherit; font-size:.8rem; font-weight:400; line-height:1.5; color:var(--muted, inherit); opacity:.85; }
+.word-breakdown { margin-top:.85rem; border-top:1px solid currentColor; padding-top:.65rem; }
+.word-breakdown summary { cursor:pointer; font-weight:600; }
+.word-parts { display:flex; flex-wrap:wrap; gap:.45rem; margin-top:.6rem; }
+.word-part { display:flex; flex-direction:column; padding:.4rem .6rem; border:1px solid currentColor; border-radius:.5rem; }
+.word-part small { opacity:.8; }
+.word-part span { font-size:.85rem; }

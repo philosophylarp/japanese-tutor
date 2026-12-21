@@ -369,6 +369,151 @@
   /* ------------------------------------------------------------------ *
    * Chat rendering
    * ------------------------------------------------------------------ */
+
+  var preparedReadings = {"いつ家に帰りますか。":"いついえにかえりますか。","いつ日本語を勉強しますか。":"いつにほんごをべんきょうしますか。","おじいさんとおばあさんは近くに住んでいますか。":"おじいさんとおばあさんはちかくにすんでいますか。","おすすめの場所はどこですか。":"おすすめのばしょはどこですか。","おすすめの食べ物は何ですか。":"おすすめのたべものはなんですか。","お兄さんはいますか。":"おにいさんはいますか。","お名前は何ですか。":"おなまえはなんですか。","お姉さんはいますか。":"おねえさんはいますか。","お母さんは何をしていますか。":"おかあさんはなにをしていますか。","お父さんは何をしていますか。":"おとうさんはなにをしていますか。","お金":"おきん","お願いします":"おねがいします","お願いします。":"おねがいします。","ここから遠いですか。":"ここからとおいですか。","ここから駅までどのくらいですか。":"ここからえきまでどのくらいですか。","ここで降りますか。":"ここでおりますか。","このバスは駅に行きますか。":"このばすはえきにいきますか。","この道で合っていますか。":"このみちであっていますか。","これはどう読みますか。":"これはどうよみますか。","これはどこに置きますか。":"これはどこにおきますか。","これは何ですか。":"これはなんですか。","これは日本語で何と言いますか。":"これはにほんごでなんといいますか。","これは正しいですか。":"これはただしいですか。","これは英語で何と言いますか。":"これはえいごでなんといいますか。","これを買えますか。":"これをかえますか。","ご両親はどこに住んでいますか。":"ごりょうしんはどこにすんでいますか。","ご飯":"ごめし","そう思います。":"そうおもいます。","それについてどう思いますか。":"それについてどうおもいますか。","それは何ですか。":"それはなんですか。","ちょっと待ってください。":"ちょっとまってください。","ちょっと待ってもらえますか。":"ちょっとまってもらえますか。","ちょっと話してもいいですか。":"ちょっとはなしてもいいですか。","ちょっと難しいです。":"ちょっとむずかしいです。","どういう意味ですか。":"どういういみですか。","どうして日本語を勉強していますか。":"どうしてにほんごをべんきょうしていますか。","どこから来ましたか。":"どこからきましたか。","どこで会いますか。":"どこであいますか。","どこで切符を買いますか。":"どこできっぷをかいますか。","どこで日本語を勉強しますか。":"どこでにほんごをべんきょうしますか。","どこに座ればいいですか。":"どこにすわればいいですか。","どこに行きましたか。":"どこにいきましたか。","どこの学校に通っていますか。":"どこのがっこうにとおっていますか。","どのくらい勉強しますか。":"どのくらいべんきょうしますか。","どんなアニメが好きですか。":"どんなあにめがすきですか。","どんなゲームが好きですか。":"どんなげーむがすきですか。","どんなスポーツが好きですか。":"どんなすぽーつがすきですか。","どんな人が好きですか。":"どんなにんがすきですか。","どんな映画が好きですか。":"どんなえいががすきですか。","どんな映画を見たいですか。":"どんなえいがをみたいですか。","どんな本が好きですか。":"どんなほんがすきですか。","どんな音楽が好きですか。":"どんなおんがくがすきですか。","どんな食べ物を食べたいですか。":"どんなたべものをたべたいですか。","また明日会えますか。":"またあしたあえますか。","まっすぐ行けばいいですか。":"まっすぐいけばいいですか。","まっすぐ行って、それから左に曲がってください。":"まっすぐいって、それからひだりにまがってください。","まっすぐ行ってください。":"まっすぐいってください。","もう一度お願いします。":"もういちどおねがいします。","もう一度言ってください。":"もういちどいってください。","もう一度言ってもらえますか。":"もういちどいってもらえますか。","もう少しゆっくり話してもらえますか。":"もうすこしゆっくりはなしてもらえますか。","ゆっくりお願いします。":"ゆっくりおねがいします。","ゆっくり話してください。":"ゆっくりはなしてください。","よく料理をしますか。":"よくりょうりをしますか。","アニメを見ますか。":"あにめをみますか。","カードは使えますか。":"かーどはつかえますか。","コーヒーとお茶、どちらが好きですか。":"こーひーとおちゃ、どちらがすきですか。","コーヒーを飲みません。":"こーひーをのみません。","チェスが好きです。":"ちぇすがすきです。","トイレは廊下の左側です。":"といれはろうかのひだりがわです。","ニュージーランドから来ました。":"にゅーじーらんどからきました。","ニュージーランドのどこに住んでいますか。":"にゅーじーらんどのどこにすんでいますか。","ペットの名前は何ですか。":"ぺっとのなまえはなんですか。","ペットは何が好きですか。":"ぺっとはなにがすきですか。","ペットは何歳ですか。":"ぺっとはなんさいですか。","ラーメンは好きですか。":"らーめんはすきですか。","レストランで何をよく注文しますか。":"れすとらんでなにをよくちゅうもんしますか。","一番好きなものは何ですか。":"いちばんすきなものはなんですか。","一緒に写真を撮りませんか。":"いっしょにしゃしんをとりませんか。","一緒に行きませんか。":"いっしょにいきませんか。","今、何をしていますか。":"いま、なにをしていますか。","今、時間がありますか。":"いま、じかんがありますか。","今どこに住んでいますか。":"いまどこにすんでいますか。","今日、何の授業がありますか。":"きょう、なんのじゅぎょうがありますか。","今日の天気はどうですか。":"きょうのてんきはどうですか。","今日の授業は何ですか。":"きょうのじゅぎょうはなんですか。","今日は一人ですか。":"こんにちはひとりですか。","今日は何曜日ですか。":"こんにちはなんようびですか。","今日は楽しいですか。":"こんにちはたのしいですか。","今日は誰と来ましたか。":"こんにちはだれときましたか。","休みの日は何をしますか。":"やすみのにちはなにをしますか。","休みの日は何時に起きますか。":"やすみのにちはなんじにおきますか。","何か質問がありますか。":"なにかしつもんがありますか。","何が好きですか。":"なにがすきですか。","何が簡単ですか。":"なにがかんたんですか。","何が難しいですか。":"なにがむずかしいですか。","何が面白いですか。":"なにがおもしろいですか。","何と呼べばいいですか。":"なんとよべばいいですか。","何と言いましたか。":"なんといいましたか。","何の授業がありますか。":"なんのじゅぎょうがありますか。","何をしたいですか。":"なにをしたいですか。","何を持ってきますか。":"なにをもってきますか。","何を注文しますか。":"なにをちゅうもんしますか。","何を買いたいですか。":"なにをかいたいですか。","何を食べたいですか。":"なにをたべたいですか。","何を飲みたいですか。":"なにをのみたいですか。","何ページを開きますか。":"なにぺーじをひらきますか。","何年生ですか。":"なんねんなまですか。","何時に会いますか。":"なんじにあいますか。","何月生まれですか。":"なんがつうまれですか。","何歳ですか。":"なんさいですか。","何語を話しますか。":"なにごをはなしますか。","使う":"つかう","兄弟はいますか。":"きょうだいはいますか。","先生はどこですか。":"せんせいはどこですか。","先生は優しいですか。":"せんせいはやさしいですか。","入り口":"いりぐち","写真を撮ってもいいですか。":"しゃしんをとってもいいですか。","出身はどこですか。":"しゅっしんはどこですか。","分かる":"わかる","切符はいくらですか。":"きっぷはいくらですか。","制服を着ますか。":"せいふくをちゃくますか。","友達とどこに行きますか。":"ともだちとどこにいきますか。","友達とよく何をしますか。":"ともだちとよくなにをしますか。","友達とアニメを見ますか。":"ともだちとあにめをみますか。","友達とゲームをしますか。":"ともだちとげーむをしますか。","友達はいますか。":"ともだちはいますか。","友達はどこに住んでいますか。":"ともだちはどこにすんでいますか。","友達は何が好きですか。":"ともだちはなにがすきですか。","友達は何歳ですか。":"ともだちはなんさいですか。","右に曲がりますか。":"みぎにまがりますか。","夏と冬、どちらが好きですか。":"なつとふゆ、どちらがすきですか。","夜は何をしますか。":"よるはなにをしますか。","大きい":"おおきい","大きい町と小さい町、どちらが好きですか。":"おおきいまちとちーさいまち、どちらがすきですか。","大丈夫です":"だいじょうぶです","大丈夫です。":"だいじょうぶです。","好きなアニメは何ですか。":"すきなあにめはなんですか。","好きな教科は何ですか。":"すきなきょうかはなんですか。","好きな歌手は誰ですか。":"すきなかしゅはだれですか。","好きな食べ物は何ですか。":"すきなたべものはなんですか。","好きな飲み物は何ですか。":"すきなのみものはなんですか。","妹はいますか。":"いもうとはいますか。","嫌いなものは何ですか。":"きらいなものはなんですか。","嫌いな食べ物はありますか。":"きらいなたべものはありますか。","学校で友達と何をしますか。":"がっこうでともだちとなにをしますか。","学校にクラブや部活動がありますか。":"がっこうにくらぶやぶかつどうがありますか。","学校の名前は何ですか。":"がっこうのなまえはなんですか。","学校は何時に始まりますか。":"がっこうはなんじにはじまりますか。","学校は何時に終わりますか。":"がっこうはなんじにおわりますか。","学校は好きですか。":"がっこうはすきですか。","学校までどうやって行きますか。":"がっこうまでどうやっていきますか。","学校までどのくらいかかりますか。":"がっこうまでどのくらいかかりますか。","学生です。":"がくせいです。","学生ですか。":"がくせいですか。","安い":"やすい","家に帰ってから何をしますか。":"いえにかえってからなにをしますか。","家族とよく話しますか。":"かぞくとよくはなしますか。","家族と一緒に住んでいますか。":"かぞくといっしょにすんでいますか。","家族には誰がいますか。":"かぞくにはだれがいますか。","家族の写真を見せてもらえますか。":"かぞくのしゃしんをみせてもらえますか。","家族は何が好きですか。":"かぞくはなにがすきですか。","家族は何人ですか。":"かぞくはなんにんですか。","宿題は多いですか。":"しゅくだいはおおいですか。","寿司は好きですか。":"すしはすきですか。","小さい":"ちーさい","左に曲がってください。":"ひだりにまがってください。","左に曲がりますか。":"ひだりにまがりますか。","帰る":"かえる","弟はいますか。":"おとうとはいますか。","待つ":"まつ","後ろ":"うしろ","思う":"おもう","悪い":"わるい","料理は得意ですか。":"りょうりはとくいですか。","料理をするのが好きですか。":"りょうりをするのがすきですか。","新しい":"あたらしい","日本に来たことがありますか。":"にっぽんにきたことがありますか。","日本に行きたいです。":"にっぽんにいきたいです。","日本のどこに行きたいですか。":"にっぽんのどこにいきたいですか。","日本は初めてですか。":"にっぽんははじめてですか。","日本料理は好きですか。":"にほんりょうりはすきですか。","日本語がまだよくわかりません。":"にほんごがまだよくわかりません。","日本語がわかりますか。":"にほんごがわかりますか。","日本語がわかりません。":"にほんごがわかりません。","日本語が少しわかります。":"にほんごがすこしわかります。","日本語と英語、どちらが難しいですか。":"にほんごとえいご、どちらがむずかしいですか。","日本語の授業はありますか。":"にほんごのじゅぎょうはありますか。","日本語は好きですか。":"にほんごはすきですか。","日本語をどのくらい勉強していますか。":"にほんごをどのくらいべんきょうしていますか。","日本語を勉強しています。よろしくお願いします。":"にほんごをべんきょうしています。よろしくおねがいします。","日本語を勉強していますか。":"にほんごをべんきょうしていますか。","日本語を少し話せます。":"にほんごをすこしはなせます。","明日は何をしますか。":"あしたはなにをしますか。","映画をよく見ますか。":"えいがをよくみますか。","昨日、勉強しました。":"きのう、べんきょうしました。","昨日は何をしましたか。":"きのうはなにをしましたか。","昼ご飯はどこで食べますか。":"ひるごめしはどこでたべますか。","昼ご飯は何を食べますか。":"ひるごめしはなにをたべますか。","時間があります。":"じかんがあります。","晩ご飯は何を食べますか。":"ばんごめしはなにをたべますか。","曲がる":"まがる","朝ご飯に何を食べますか。":"あさごめしになにをたべますか。","朝ご飯を食べますか。":"あさごめしをたべますか。","朝と夜、どちらが好きですか。":"あさとよる、どちらがすきですか。","朝は忙しいですか。":"あさはいそがしいですか。","本を読みますか。":"ほんをよみますか。","本当ですか。":"ほんとうですか。","来ました（きました）":"きました（きました）","来ます（きます）":"きます（きます）","来ません（きません）":"きません（きません）","来る":"くる","来る（くる）":"くる（くる）","東京に行きたいですか。":"とうきょうにいきたいですか。","楽しい":"たのしい","毎日何をしますか。":"まいにちなにをしますか。","毎日勉強します。":"まいにちべんきょうします。","毎日勉強しますか。":"まいにちべんきょうしますか。","毎日宿題をしますか。":"まいにちしゅくだいをしますか。","毎晩何時に寝ますか。":"まいばんなんじにねますか。","毎朝何時に起きますか。":"まいあさなんじにおきますか。","水をください。":"みずをください。","水をよく飲みますか。":"みずをよくのみますか。","渡る":"わたる","犬がいます。":"いぬがいます。","犬と猫、どちらが好きですか。":"いぬとねこ、どちらがすきですか。","知る":"しる","私に何か質問がありますか。":"わたしになにかしつもんがありますか。","私もです。":"わたしもです。","簡単に自己紹介してもらえますか。":"かんたんにじこしょうかいしてもらえますか。","絵を描くのが好きですか。":"えをえがくのがすきですか。","聞く":"きく","苦手な教科は何ですか。":"にがてなきょうかはなんですか。","英語でお願いします。":"えいごでおねがいします。","英語を話しますか。":"えいごをはなしますか。","英語を話せますか。":"えいごをはなせますか。","行きました":"いきました","行きます":"いきます","行きません":"いきません","行く":"いく","行く（いく）":"いく（いく）","見ました":"みました","見ます":"みます","見ません":"みません","見る":"みる","見る（みる）":"みる（みる）","親友の名前は何ですか。":"しんゆうのなまえはなんですか。","角を右に曲がってください。":"かくをみぎにまがってください。","言う":"いう","話しました":"はなしました","話します":"はなします","話しません":"はなしません","話す":"はなす","話す（はなす）":"はなす（はなす）","誕生日はいつですか。":"たんじょうびはいつですか。","読む":"よむ","買う":"かう","趣味は何ですか。":"しゅみはなんですか。","趣味は［しゅみ］です。":"しゅみは［しゅみ］です。","辛い食べ物が好きではありません。":"つらいたべものがすきではありません。","辛い食べ物は好きですか。":"つらいたべものはすきですか。","近く":"ちかく","近くですか。":"ちかくですか。","近くにコンビニがありますか。":"ちかくにこんびにがありますか。","週末は家族と何をしますか。":"しゅうまつはかぞくとなにをしますか。","週末は忙しいですか。":"しゅうまつはいそがしいですか。","遠く":"とおく","難しい":"むずかしい","難しいですが、楽しいです。":"むずかしいですが、たのしいです。","電車は何時に来ますか。":"でんしゃはなんじにきますか。","音楽を聞きますか。":"おんがくをききますか。","食べました":"たべました","食べます":"たべます","食べません":"たべません","食べる":"たべる","食べる（たべる）":"たべる（たべる）","飲みました":"のみました","飲みます":"のみます","飲みません":"のみません","飲む":"のむ","飲む（のむ）":"のむ（のむ）","駅はどこですか。":"えきはどこですか。","駅までどうやって行きますか。":"えきまでどうやっていきますか。","高い":"たかい","高校生ですか。":"こうこうせいですか。","［がっこう］に通っています。":"［がっこう］にとおっています。","［とし］歳です。":"［とし］としです。","［まち］に住んでいます。":"［まち］にすんでいます。"};
+  // Readings and word explanations used in Learn and after a meaning check.
+  var studyLex = null, studyKeys = null, studyReadings = null;
+  function studyInit() {
+    if (studyLex) return;
+    studyLex = Object.create(null); studyReadings = Object.create(null);
+    function add(j, r, en) {
+      if (!j || !r) return;
+      if (!studyLex[j] && en) studyLex[j] = { reading: r, meaning: en };
+      if (!studyReadings[j]) studyReadings[j] = r;
+    }
+    (D.vocab || []).concat(D.directionVocab || []).forEach(function(v) { add(v.jap, v.reading, v.meaning); });
+    var extra = [
+      ['何','なに','what'],['何歳','なんさい','how old'],['何時','なんじ','what time'],
+      ['名前','なまえ','name'],['お名前','おなまえ','your name'],['今','いま','now'],
+      ['誰','だれ','who'],['どこ','どこ','where'],['いつ','いつ','when'],
+      ['どう','どう','how'],['どんな','どんな','what kind of'],['どの','どの','which'],
+      ['どちら','どちら','which / where (polite)'],['いくら','いくら','how much'],
+      ['いくつ','いくつ','how many / how old'],['どこに','どこに','where (location)'],
+      ['日本語','にほんご','Japanese language'],['英語','えいご','English language'],
+      ['好き','すき','like / fond of'],['嫌い','きらい','dislike'],
+      ['住んでいます','すんでいます','live / am living'],['住んで','すんで','living'],
+      ['住む','すむ','to live'],['来ました','きました','came'],
+      ['来ます','きます','come'],['行きます','いきます','go'],['行って','いって','go (connecting form)'],
+      ['話します','はなします','speak'],['話せます','はなせます','can speak'],
+      ['話しています','はなしています','am speaking'],['話す','はなす','to speak'],
+      ['食べます','たべます','eat'],['飲みます','のみます','drink'],
+      ['見ます','みます','see / watch'],['聞きます','ききます','listen / ask'],
+      ['読みます','よみます','read'],['書きます','かきます','write'],
+      ['勉強しています','べんきょうしています','am studying'],['勉強','べんきょう','study'],
+      ['通っています','かよっています','attend / go regularly'],['呼べば','よべば','if (you) call'],
+      ['言います','いいます','say'],['言って','いって','say (connecting form)'],
+      ['分かります','わかります','understand'],['わかります','わかります','understand'],
+      ['わかりません','わかりません','do not understand'],['分かりません','わかりません','do not understand'],
+      ['あります','あります','there is / have'],['います','います','there is (animate)'],
+      ['します','します','do'],['ですか','ですか','polite question ending'],
+      ['です','です','polite is / am / are'],['でした','でした','polite was / were'],
+      ['ませんか','ませんか','polite invitation'],['か','か','question marker'],
+      ['は','は','topic marker'],['が','が','subject marker'],['を','を','object marker'],
+      ['に','に','to / at (destination or time)'],['で','で','at / by (place or means)'],
+      ['の','の','of / possessive marker'],['と','と','and / with'],
+      ['も','も','also / too'],['から','から','from / because'],['まで','まで','until / as far as'],
+      ['へ','へ','toward'],['ね','ね','seeking agreement'],['よ','よ','emphasis'],
+      ['かた','かた','way of doing'],['さん','さん','polite name suffix'],
+      ['高校生','こうこうせい','high school student'],['学生','がくせい','student'],
+      ['先生','せんせい','teacher'],['学校','がっこう','school'],['家族','かぞく','family'],
+      ['趣味','しゅみ','hobby'],['誕生日','たんじょうび','birthday'],
+      ['何人','なんにん','how many people'],['人','ひと','person'],
+      ['年','とし','year / age'],['歳','さい','years old'],['時','じ','o’clock'],
+      ['分','ふん','minute'],['今日','きょう','today'],['明日','あした','tomorrow'],
+      ['昨日','きのう','yesterday'],['毎日','まいにち','every day'],
+      ['右','みぎ','right'],['左','ひだり','left'],['前','まえ','front / before'],
+      ['後ろ','うしろ','behind'],['先','さき','ahead'],['廊下','ろうか','hallway'],
+      ['曲がって','まがって','turn (connecting form)'],['曲がります','まがります','turn'],
+      ['交差点','こうさてん','intersection'],['角','かど','corner'],
+      ['入口','いりぐち','entrance'],['出口','でぐち','exit'],
+      ['真っすぐ','まっすぐ','straight'],['大丈夫','だいじょうぶ','all right'],
+      ['お願いします','おねがいします','please / I request'],['初めまして','はじめまして','nice to meet you']
+    ];
+    extra.forEach(function(v) { add(v[0], v[1], v[2]); });
+    (D.verbs || []).forEach(function(v) {
+      var m = String(v.dict).match(/^(.+?)[（(](.+?)[）)]/);
+      if (!m) return;
+      add(m[1], m[2], 'to ' + v.meaning);
+      var prefix = m[1].replace(/[ぁ-ん]+$/, '');
+      var rp = m[2].replace(/[ぁ-ん]$/, '');
+      if (prefix && m[2].length > 1) {
+        [v.polite, v.negative, v.past].forEach(function(form, i) {
+          var tail = ['ます','ません','ました'][i];
+          var stem = String(form).replace(new RegExp(tail + '$'), '');
+          var kanaTail = stem.slice(prefix.length);
+          var dictTail = m[1].slice(prefix.length);
+          var readingPrefix = m[2].slice(0, m[2].length - dictTail.length);
+          add(form, readingPrefix + kanaTail + tail, v.meaning + (i === 1 ? ' (negative)' : i === 2 ? ' (past)' : ' (polite)'));
+        });
+      }
+    });
+    (D.questions || []).concat(D.phrases || [], D.directionPhrases || []).forEach(function(v) {
+      if (v.jap && v.reading) studyReadings[v.jap] = v.reading;
+    });
+    (D.intro.full || []).forEach(function(j,i) { if (D.intro.reading[i]) studyReadings[j] = D.intro.reading[i]; });
+    studyKeys = Object.keys(studyLex).sort(function(a,b) { return b.length-a.length; });
+  }
+  function studyPieces(s) {
+    studyInit(); s = String(s || ''); var out = [], i = 0;
+    while (i < s.length) {
+      var hit = null;
+      for (var k=0; k<studyKeys.length; k++) {
+        var key = studyKeys[k];
+        if (s.slice(i, i+key.length) === key) { hit = key; break; }
+      }
+      if (hit) { out.push({ text: hit, reading: studyLex[hit].reading, meaning: studyLex[hit].meaning }); i += hit.length; }
+      else {
+        var ch = s.charAt(i++);
+        if (/[\s。、！？!?.,\[\]［］〇]/.test(ch)) { out.push({ text: ch }); continue; }
+        var unknown = ch;
+        while (i < s.length && /[\u4e00-\u9faf]/.test(s.charAt(i)) && !studyLex[s.charAt(i)]) unknown += s.charAt(i++);
+        out.push({ text: unknown, reading: /[\u4e00-\u9faf]/.test(unknown) ? '' : unknown, meaning: '' });
+      }
+    }
+    return out;
+  }
+  function studyReading(s) {
+    studyInit();
+    if (studyReadings[s]) return studyReadings[s];
+    if (preparedReadings[s]) return preparedReadings[s];
+    if (studyLex[s]) return studyLex[s].reading;
+    return studyPieces(s).map(function(p) { return p.reading === undefined ? p.text : p.reading || p.text; }).join('');
+  }
+  function romanize(s) {
+    var h = String(s || '').replace(/[ァ-ヶ]/g, function(c) { return String.fromCharCode(c.charCodeAt(0)-0x60); });
+    var rows = [
+      ['あいうえお','a i u e o'],['かきくけこ','ka ki ku ke ko'],['さしすせそ','sa shi su se so'],
+      ['たちつてと','ta chi tsu te to'],['なにぬねの','na ni nu ne no'],['はひふへほ','ha hi fu he ho'],
+      ['まみむめも','ma mi mu me mo'],['やゆよ','ya yu yo'],['らりるれろ','ra ri ru re ro'],
+      ['わをん','wa o n'],['がぎぐげご','ga gi gu ge go'],['ざじずぜぞ','za ji zu ze zo'],
+      ['だぢづでど','da ji zu de do'],['ばびぶべぼ','ba bi bu be bo'],['ぱぴぷぺぽ','pa pi pu pe po']
+    ], map = {};
+    rows.forEach(function(row) { var a = Array.from(row[0]), b = row[1].split(' '); a.forEach(function(c,i) { map[c]=b[i]; }); });
+    [['き','ky'],['ぎ','gy'],['し','sh'],['じ','j'],['ち','ch'],['に','ny'],['ひ','hy'],['び','by'],['ぴ','py'],['み','my'],['り','ry']].forEach(function(p) {
+      ['ゃ','ゅ','ょ'].forEach(function(c,i) { map[p[0]+c] = p[1]+['a','u','o'][i]; });
+    });
+    Object.assign(map, {'ふぁ':'fa','ふぃ':'fi','ふぇ':'fe','ふぉ':'fo','てぃ':'ti','でぃ':'di','うぃ':'wi','うぇ':'we','うぉ':'wo','しぇ':'she','じぇ':'je','ちぇ':'che','つぁ':'tsa','つぃ':'tsi','つぇ':'tse','つぉ':'tso','ゔ':'vu'});
+    var out = '', gem = false;
+    for (var i=0;i<h.length;i++) {
+      var c=h.charAt(i);
+      if (c==='っ') { gem=true; continue; }
+      if (c==='ー') { var vowel=out.match(/[aeiou](?=[^aeiou]*$)/); if (vowel) out+=vowel[0]; continue; }
+      var pair=h.slice(i,i+2), sound=map[pair] || map[c] || c;
+      if (map[pair]) i++;
+      if (gem && /^[a-z]/.test(sound)) { out += sound.indexOf('ch')===0 ? 't' : sound.charAt(0); gem=false; }
+      if (c==='ん' && /^[aeiouy]/.test(map[h.slice(i+1,i+3)] || map[h.charAt(i+1)] || '')) sound="n'";
+      out += sound;
+    }
+    return out;
+  }
+  function wordBreakdown(j) {
+    var parts = studyPieces(j).filter(function(p) { return p.meaning || (p.reading && /[\u4e00-\u9faf]/.test(p.text)); });
+    if (!parts.length) return '';
+    return '<details class="word-breakdown" open><summary>Word by word</summary><div class="word-parts">' +
+      parts.map(function(p) { return '<div class="word-part"><b>' + esc(p.text) + '</b><small>' +
+        esc(p.reading && p.reading !== p.text ? p.reading : '') + '</small><span>' + esc(p.meaning || 'See sentence translation') + '</span></div>'; }).join('') + '</div></details>';
+  }
+
   function metaHtml(q, script) {
     var cat = CATS[q.cat] || { name: '', jap: '' };
     return '<div class="q-meta"><span class="qid"' + (q.id === 'INTRO' ? ' title="Self-introduction"' : '') + '>' + (q.id === 'INTRO' ? 'じこしょうかい' : '#' + esc(q.id)) + '</span>' +
@@ -469,7 +614,7 @@
         (m.questionJp && !meaningCheck ? '<div class="fb-question"><div class="fb-label">The question</div><div class="fb-q-jp">' + esc(m.questionJp) + '</div><div class="fb-q-en">' + esc(m.questionEn || '') + '</div></div>' : '') +
         '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Your guess' : 'You said') + '</div><div class="fb-said">' + esc(m.said) + '</div></div>' +
         '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Translation' : 'More natural') + '</div><div class="fb-nat">' + esc(m.natural) + '</div></div>' +
-        (m.why ? '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Compare' : 'Why') + '</div><div class="fb-why">' + esc(m.why) + '</div></div>' : '') + (meaningCheck && !m.rated ? '<div class="meaning-rate"><div>After comparing, how well did you understand it?</div><div class="meaning-rate-actions"><button type="button" data-review-mark="got" data-qid="' + esc(m.qid) + '">Got it</button><button type="button" data-review-mark="partial" data-qid="' + esc(m.qid) + '">Partly</button><button type="button" data-review-mark="missed" data-qid="' + esc(m.qid) + '">Missed it</button></div></div>' : (meaningCheck ? '<div class="meaning-rate">Saved · ' + esc(m.ratingLabel || '') + '</div>' : '')) + '</div>';
+        (m.why ? '<div class="fb-row"><div class="fb-label">' + (meaningCheck ? 'Compare' : 'Why') + '</div><div class="fb-why">' + esc(m.why) + '</div></div>' : '') + (meaningCheck && !m.rated ? '<div class="meaning-rate"><div>After comparing, how well did you understand it?</div><div class="meaning-rate-actions"><button type="button" data-review-mark="got" data-qid="' + esc(m.qid) + '">Got it</button><button type="button" data-review-mark="partial" data-qid="' + esc(m.qid) + '">Partly</button><button type="button" data-review-mark="missed" data-qid="' + esc(m.qid) + '">Missed it</button></div></div>' : (meaningCheck ? '<div class="meaning-rate">Saved · ' + esc(m.ratingLabel || '') + '</div>' : '')) + (meaningCheck && E.QBYID && E.QBYID[m.qid] ? wordBreakdown(E.QBYID[m.qid].jap) : '') + '</div>';
     }
     if (m.role === 'typing') return '<div class="msg typing">' + esc(m.text) + '</div>';
     if (m.role === 'tip') return '<div class="msg tip"><span aria-hidden="true">💡</span><div>' + esc(m.text) + '</div></div>';
@@ -1217,7 +1362,24 @@
   }
   function renderLearnPage() {
     $('#learn-tabs').innerHTML = LEARN_TABS.map(function (t) { return '<button type="button" class="tab' + (t[0] === drawerTab ? ' on' : '') + '" data-tab="' + t[0] + '">' + esc(t[1]) + '</button>'; }).join('');
-    $('#learn-body').innerHTML = drawerHtml(drawerTab);
+    var body = $('#learn-body');
+    body.innerHTML = '<label class="learn-romaji"><input type="checkbox" id="learn-romaji"' +
+      (save.settings.showRomaji ? ' checked' : '') + '> Show romaji</label>' + drawerHtml(drawerTab);
+    $$('.ref-jp, td.jp', body).forEach(function(el) {
+      var text = Array.from(el.childNodes).filter(function(n) { return n.nodeType === 3; })
+        .map(function(n) { return n.textContent; }).join('').trim();
+      if (!text || !/[\u3040-\u30ff\u4e00-\u9faf]/.test(text)) return;
+      var reading = studyReading(text);
+      if (!reading) return;
+      var line = document.createElement('span');
+      line.className = 'learn-reading';
+      if (/[\u4e00-\u9faf]/.test(text)) line.textContent = 'よみ: ' + reading;
+      if (save.settings.showRomaji) {
+        if (line.textContent) line.appendChild(document.createElement('br'));
+        line.appendChild(document.createTextNode(romanize(reading)));
+      }
+      if (line.textContent) el.insertBefore(line, el.firstChild);
+    });
   }
   function openLearnPage() {
     learnReturnScreen = $('#screen-chat').hidden ? 'screen-start' : 'screen-chat';
@@ -1272,7 +1434,7 @@
       '<label class="row sel"><span>Microphone</span><select id="set-mic"><option value="">System default</option></select></label>' +
       '<div class="row mic-test-row"><button id="mic-test" class="btn" type="button">🎤 Test microphone</button><span id="mic-test-out" class="fine"></span></div>' +
       '<div id="mic-meter" class="mic-meter" hidden><div id="mic-level" class="mic-level"></div></div>' +
-      '<p class="fine">Speech recognition uses the system default input (Windows: Settings → System → Sound → Input). The test shows which device is live. No romaji anywhere — readings are always in kana.</p>' +
+      '<p class="fine">Speech recognition uses the system default input (Windows: Settings → System → Sound → Input). The test shows which device is live. Romaji can be enabled in Learn.</p>' +
       '<div class="ref-group">Local AI</div>' +
       '<div id="ai-status" class="fine tts-status">' + esc(aiStatusText()) + '</div>' +
       '</div>';
@@ -1828,7 +1990,7 @@
     $('#btn-learn-back').addEventListener('click', closeLearnPage);
     $('#learn-tabs').addEventListener('click', function (e) { var t = e.target.closest('[data-tab]'); if (!t) return; drawerTab = t.getAttribute('data-tab'); renderLearnPage(); });
     $('#learn-body').addEventListener('click', function (e) { var f = e.target.closest('[data-kanji-filter]'); if (f) { kanjiFilter = f.getAttribute('data-kanji-filter'); renderLearnPage(); return; } var sp = e.target.closest('[data-speak]'); if (sp) speakText(sp.getAttribute('data-speak'), 0.82); var a = e.target.closest('[data-drawer]'); if (a) { var action = a.getAttribute('data-drawer'); closeLearnPage(); if (action === 'start-speaking') startSession('guided'); if (action === 'start-ai') startSession('ai'); } });
-    $('#learn-body').addEventListener('change', function (e) { if (e.target && e.target.id === 'import-file' && e.target.files && e.target.files[0]) importProgress(e.target.files[0]); });
+    $('#learn-body').addEventListener('change', function (e) { if (e.target && e.target.id === 'learn-romaji') { save.settings.showRomaji = e.target.checked; persist(); renderLearnPage(); return; } if (e.target && e.target.id === 'import-file' && e.target.files && e.target.files[0]) importProgress(e.target.files[0]); });
     $('#btn-new').addEventListener('click', function () {
       if (S && !S.ended && S.items.length) { if (!window.confirm('End this session and go back to the start screen?')) return; endSession(false); }
       goStart();
