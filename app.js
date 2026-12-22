@@ -792,12 +792,13 @@
     var streak = grade === 'got' ? (old.streak || 0) + 1 : (grade === 'unrated' ? old.streak || 0 : 0);
     var days = grade === 'got' ? [3, 7, 14, 30][Math.min(streak - 1, 3)] : (grade === 'missed' ? 1 : 2);
     history[id] = { grade: grade, streak: streak, due: Date.now() + days * LISTEN_DAY };
+    recordDailyItem('listen', id);
     persist();
     updateListeningGuide();
   }
   function pickListening() {
     var history = listeningHistory();
-    var available = listeningOrder().filter(function(q) { return !S.asked[q.id]; });
+    var available = listeningOrder().filter(function(q) { return !S.asked[q.id] && (!S.scope || S.scope.indexOf(q.id) >= 0); });
     var fresh = available.filter(function(q) { return !history[q.id]; });
     var due = available.filter(function(q) { return history[q.id] && history[q.id].due <= Date.now(); });
     var rank = { missed: 0, partial: 1, previous: 2, unrated: 3, got: 4 };
@@ -812,6 +813,7 @@
       S.listeningNewSinceReview = (S.listeningNewSinceReview || 0) + 1;
       S.listeningReview = false; return fresh[0];
     }
+    if (S.scope && available.length) { S.listeningReview = true; return available[0]; }
     return null;
   }
   function updateListeningGuide() {
@@ -1514,6 +1516,31 @@
       return '<option value="' + esc(o[0]) + '"' + (String(cur) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
     }).join('') + '</select>';
   }
+  function reminderState() {
+    if (!window.AndroidReminder) return null;
+    try { return JSON.parse(window.AndroidReminder.state()); } catch (e) { return null; }
+  }
+  function reminderSettingsHtml() {
+    var state = reminderState();
+    if (!state) return '';
+    return '<div class="ref-group">Daily reminder</div>' +
+      '<label class="row check"><input id="set-reminder" type="checkbox"><span>Enable daily notification</span></label>' +
+      '<label class="row sel"><span>Reminder time</span><input id="set-reminder-time" type="time"></label>' +
+      '<p class="fine" id="reminder-status">Your phone may deliver reminders a little later than the chosen time.</p>';
+  }
+  function syncReminder() {
+    var box = $('#set-reminder'), time = $('#set-reminder-time'), state = reminderState();
+    if (!box || !time || !state) return;
+    box.checked = !!state.enabled;
+    time.value = String(state.hour).padStart(2,'0') + ':' + String(state.minute).padStart(2,'0');
+  }
+  window.__jtReminderChanged = function() { syncReminder(); };
+  function configureReminder() {
+    var box = $('#set-reminder'), time = $('#set-reminder-time');
+    if (!box || !time || !window.AndroidReminder) return;
+    var parts = (time.value || '18:00').split(':');
+    window.AndroidReminder.configure(box.checked, Number(parts[0]), Number(parts[1]));
+  }
   function settingsHtml() {
     var s = save.settings || {};
     var S1 = '<span></span>';
@@ -1521,6 +1548,7 @@
       '<div class="settings-panel">' +
       '<div class="ref-group">Theme</div>' +
       '<label class="row sel"><span>Theme</span>' + optHtml('set-theme', [['light', 'Light (warm paper)'], ['dark', 'Dark'], ['auto', 'Match system']], s.theme || 'light') + '</label>' +
+      reminderSettingsHtml() +
       '<div class="ref-group">Voice (TTS)</div>' +
       '<div id="tts-status" class="fine tts-status">' + esc(ttsStatusText()) + '</div>' +
       '<label class="row sel"><span>Voice engine</span>' + optHtml('set-tts', [['auto', 'Neural voice (more natural; internet required)'], ['system', 'System voice (works offline)']], s.tts || 'auto') + '</label>' +
@@ -1828,6 +1856,7 @@
   }
 
   function syncSettings() {
+    syncReminder();
     var rate = $('#set-rate'), auto = $('#set-autospeak'), ratio = $('#set-ratio');
     if (rate) { rate.value = save.settings.rate; $('#set-rate-out').textContent = '×' + Number(save.settings.rate).toFixed(2); }
     if (auto) auto.checked = !!save.settings.autoSpeak;
@@ -1854,7 +1883,127 @@
     if (meta) meta.setAttribute('content', t === 'dark' ? '#14110d' : '#bf3b2b');
   }
 
+  var dailyReturn = 'screen-start', dailyRun = null;
+  function dailyItems() {
+    save.extraDaily = save.extraDaily || {};
+    var day = todayStr();
+    if (!save.extraDaily[day]) save.extraDaily[day] = { listen: [], shadow: [], words: [] };
+    return save.extraDaily[day];
+  }
+  function recordDailyItem(kind, id) {
+    var items = dailyItems();
+    if (!items[kind].includes(id)) items[kind].push(id);
+    persist();
+  }
+  function dailyQuestions() {
+    var history = listeningHistory(), today = dailyItems().listen;
+    var qs = listeningOrder().filter(function(q) { return today.indexOf(q.id) < 0; });
+    function priority(q) {
+      var h = history[q.id];
+      return !h ? 1 : h.due <= Date.now() ? 0 : 2;
+    }
+    return qs.sort(function(a,b) { return priority(a)-priority(b); }).slice(0,5);
+  }
+  function dailyWords() {
+    save.wordRecall = save.wordRecall || {};
+    var seen = {}, today = dailyItems().words;
+    var words = (D.vocab || []).concat(D.directionVocab || []).filter(function(v) {
+      if (!v.jap || seen[v.jap] || today.indexOf(v.jap) >= 0) return false;
+      seen[v.jap] = true; return true;
+    });
+    function priority(v) {
+      var h = save.wordRecall[v.jap];
+      return !h ? 1 : h.due <= Date.now() ? 0 : 2;
+    }
+    return words.sort(function(a,b) { return priority(a)-priority(b); }).slice(0,5);
+  }
+  function openDaily() {
+    var screen = $('#screen-daily');
+    if (!screen.hidden) return;
+    ['screen-start','screen-chat','screen-learn'].forEach(function(id) {
+      if (!$('#'+id).hidden) dailyReturn = id;
+      $('#'+id).hidden = true;
+    });
+    closeDrawer(); screen.hidden = false; document.body.classList.add('daily-open');
+    dailyRun = null; renderDaily(); window.scrollTo(0,0);
+  }
+  window.__jtOpenDaily = openDaily;
+  function closeDaily() {
+    if (dailyRun) { dailyRun = null; renderDaily(); return; }
+    $('#screen-daily').hidden = true; document.body.classList.remove('daily-open');
+    $('#'+dailyReturn).hidden = false; window.scrollTo(0,0);
+  }
+  function renderDaily() {
+    var body = $('#daily-body'), items = dailyItems();
+    if (!dailyRun) {
+      body.innerHTML = '<p class="lede">Three short exercises using your practice history. Aim for about ten minutes.</p>' +
+        [['listen','Listen and understand','Hear a question and give its English meaning.'],
+         ['shadow','Listen and repeat','Hear a sentence, then say it aloud at the same pace.'],
+         ['words','Recall words','Hear a word, guess its meaning, then reveal it.']].map(function(row) {
+          var n = items[row[0]].length;
+          return '<div class="daily-card"><div><h3>'+row[1]+'</h3><p>'+row[2]+'</p><small>'+Math.min(n,5)+' / 5 today</small></div>' +
+            '<button type="button" class="btn" data-daily-start="'+row[0]+'">'+(n>=5?'Practise more':'Start')+'</button></div>';
+        }).join('') + '<p class="fine">Due reviews come first, followed by new material. You can practise more after finishing.</p>';
+      return;
+    }
+    var run = dailyRun, item = run.items[run.index];
+    if (!item) {
+      body.innerHTML = '<div class="daily-card"><div><h3>Practice complete</h3><p>You finished '+run.index+' items.</p></div></div>' +
+        '<button class="btn primary" type="button" data-daily-finish>Back to daily practice</button>';
+      return;
+    }
+    var title = run.kind === 'shadow' ? 'Listen and repeat' : 'Recall words';
+    var text = run.kind === 'shadow' ? item.jap : item.jap;
+    var reading = item.reading || '';
+    body.innerHTML = '<div class="daily-card daily-exercise"><div><small>'+title+' · '+(run.index+1)+' / '+run.items.length+'</small>' +
+      '<h3>'+(run.kind === 'shadow' ? 'Listen, then repeat aloud' : 'What does this word mean?')+'</h3>' +
+      '<button class="btn primary" type="button" data-daily-play>▶ Play audio</button> ' +
+      '<button class="btn" type="button" data-daily-reveal>'+(run.revealed?'Answer shown':'Reveal answer')+'</button>' +
+      (run.revealed ? '<div class="daily-reveal"><div lang="ja">'+esc(text)+'</div><small>'+esc(reading)+'</small><p>'+esc(item.english || item.meaning)+'</p></div>' +
+        '<div class="meaning-rate-actions"><button type="button" data-daily-grade="got">'+(run.kind==='shadow'?'Repeated':'Got it')+'</button>' +
+        '<button type="button" data-daily-grade="missed">Needs practice</button></div>' : '') + '</div></div>';
+  }
+  function handleDailyClick(e) {
+    if (e.target.closest('[data-daily-back]')) { closeDaily(); return; }
+    if (e.target.closest('[data-daily-finish]')) { dailyRun = null; renderDaily(); return; }
+    var start = e.target.closest('[data-daily-start]');
+    if (start) {
+      var kind = start.getAttribute('data-daily-start');
+      if (kind === 'listen') {
+        var qs = dailyQuestions();
+        if (!qs.length) qs = listeningOrder().slice(0,5);
+        if (S && !S.ended && S.items.length && !window.confirm('End the current session and start daily listening?')) return;
+        if (S && !S.ended) endSession(false);
+        goStart(); startSession('listening', qs.map(function(q) { return q.id; })); return;
+      }
+      var list;
+      if (kind === 'shadow') {
+        var done = dailyItems(), recent = done.listen.filter(function(id) { return done.shadow.indexOf(id) < 0; });
+        list = recent.map(function(id) { return E.QBYID[id]; }).filter(Boolean).concat(dailyQuestions()).slice(0,5);
+      } else list = dailyWords();
+      if (!list.length) list = kind === 'shadow' ? listeningOrder().slice(0,5) : (D.vocab || []).slice(0,5);
+      dailyRun = { kind: kind, items: list, index: 0, revealed: false };
+      renderDaily(); if (list[0]) speakText(list[0].jap); return;
+    }
+    if (!dailyRun) return;
+    var run = dailyRun, item = run.items[run.index];
+    if (!item) return;
+    if (e.target.closest('[data-daily-play]')) { speakText(item.jap, 0.8); return; }
+    if (e.target.closest('[data-daily-reveal]')) { run.revealed = true; renderDaily(); return; }
+    var grade = e.target.closest('[data-daily-grade]');
+    if (grade && run.revealed) {
+      var got = grade.getAttribute('data-daily-grade') === 'got';
+      if (run.kind === 'words') {
+        save.wordRecall = save.wordRecall || {};
+        save.wordRecall[item.jap] = { due: Date.now() + (got ? 7 : 1) * LISTEN_DAY };
+      }
+      recordDailyItem(run.kind, run.kind === 'shadow' ? item.id : item.jap);
+      countDaily(); run.index++; run.revealed = false; renderDaily();
+      if (run.items[run.index]) speakText(run.items[run.index].jap);
+    }
+  }
   function goStart() {
+    $('#screen-daily').hidden = true; document.body.classList.remove('daily-open');
     var guide = $('#listening-guide'); if (guide) guide.hidden = true;
     S = null; cur = null; pendingAskBack = null;
     $('#screen-chat').hidden = true;
@@ -2055,6 +2204,8 @@
   }
 
   function wire() {
+    $('#btn-daily').addEventListener('click', openDaily);
+    $('#screen-daily').addEventListener('click', handleDailyClick);
     // start screen: mode cards
     $('#mode-grid').addEventListener('click', function (e) {
       var b = e.target.closest('[data-mode]');
@@ -2069,7 +2220,8 @@
     });
     document.addEventListener('change', function (e) {
       var id = e.target && e.target.id;
-      if (id === 'set-autospeak') { save.settings.autoSpeak = e.target.checked; persist(); }
+      if (id === 'set-reminder' || id === 'set-reminder-time') { configureReminder(); }
+      else if (id === 'set-autospeak') { save.settings.autoSpeak = e.target.checked; persist(); }
       else if (id === 'set-script') { save.settings.script = e.target.value; persist(); }
       else if (id === 'set-mic') { save.settings.micId = e.target.value || ''; persist(); }
       else if (id === 'set-theme') { save.settings.theme = e.target.value; persist(); applyTheme(); }
@@ -2270,6 +2422,7 @@
         });
       } catch (e) { /* ignore */ }
     }
+    if (location.hash === '#daily') openDaily();
     // Deep link: #mode=travel starts immediately
     var m = (location.hash || '').match(/mode=(\w+)/);
     if (m && MODES[m[1]]) startSession(m[1]);

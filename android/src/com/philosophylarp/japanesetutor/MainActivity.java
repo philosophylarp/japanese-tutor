@@ -35,6 +35,9 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "JapaneseTutor";
     private static final int REQ_MIC = 42;
+    private static final int REQ_NOTIFICATIONS = 43;
+    private boolean pendingReminder;
+    private int pendingHour, pendingMinute;
 
     private WebView web;
     private TextToSpeech tts;
@@ -61,9 +64,11 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new TtsBridge(), "AndroidTTS");
         web.addJavascriptInterface(new SttBridge(), "AndroidSTT");
+        web.addJavascriptInterface(new ReminderBridge(), "AndroidReminder");
         setContentView(web, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl("file:///android_asset/index.html" + (getIntent().getBooleanExtra("daily", false) ? "#daily" : ""));
+        StudyReminder.schedule(this);
 
         tts = new TextToSpeech(getApplicationContext(), new TextToSpeech.OnInitListener() {
             @Override
@@ -88,6 +93,34 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    private class ReminderBridge {
+        @JavascriptInterface public String state() { return StudyReminder.state(MainActivity.this); }
+        @JavascriptInterface public void configure(final boolean enabled, final int hour, final int minute) {
+            runOnUiThread(() -> {
+                pendingReminder = enabled;
+                pendingHour = hour;
+                pendingMinute = minute;
+                if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+                    return;
+                }
+                StudyReminder.configure(MainActivity.this, enabled, hour, minute);
+                pendingReminder = false;
+                pushJs("window.__jtReminderChanged && window.__jtReminderChanged()");
+            });
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent.getBooleanExtra("daily", false)) {
+            pushJs("window.__jtOpenDaily && window.__jtOpenDaily()");
+            intent.removeExtra("daily");
+        }
     }
 
     private void doSpeak(String text, float rate) {
@@ -164,6 +197,13 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            StudyReminder.configure(this, pendingReminder && granted, pendingHour, pendingMinute);
+            pendingReminder = false;
+            pushJs("window.__jtReminderChanged && window.__jtReminderChanged()");
+            return;
+        }
         if (requestCode != REQ_MIC) return;
         boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         if (granted && wantStartAfterPermission) {

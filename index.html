@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=listenplan1">
+<link rel="stylesheet" href="styles.css?v=daily1">
 </head>
 <body>
 <header class="top">
@@ -38,6 +38,7 @@
     <h2>Understand a Japanese question, one at a time.</h2>
     <p class="lede">Listen to a Japanese phrase, type what you understood in English, then check the meaning. Missed phrases return for review.</p>
     <div id="voice-status" class="voice-status"></div>
+    <button id="btn-daily" type="button" class="btn primary">Daily practice →</button>
   </section>
 
   <section class="mode-grid" id="mode-grid" aria-label="Conversation modes"></section>
@@ -47,6 +48,13 @@
   <section class="start-bottom">
     <div class="card overview-card" id="overview-card"></div>
   </section>
+</main>
+
+<main id="screen-daily" class="learn-screen daily-screen" hidden>
+  <button type="button" class="ghost small" data-daily-back>← Back</button>
+  <p class="kicker">まいにち · Daily practice</p>
+  <h2>Daily practice</h2>
+  <div id="daily-body"></div>
 </main>
 
 <main id="screen-learn" class="learn-screen" hidden>
@@ -101,8 +109,8 @@
 <div id="scrim" class="scrim" hidden></div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="data.js?v=listenplan1"></script>
-<script src="engine.js?v=listenplan1"></script>
-<script src="app.js?v=listenplan1"></script>
+<script src="data.js?v=daily1"></script>
+<script src="engine.js?v=daily1"></script>
+<script src="app.js?v=daily1"></script>
 </body>
 </html>

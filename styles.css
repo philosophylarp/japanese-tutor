@@ -511,3 +511,17 @@ html[data-theme="dark"] .mode-card.ai-card .m-jp { color: #c9a8ff; }
 #listening-guide-body ol { padding-left: 1.5rem; margin: .5rem 0; }
 #listening-guide-body li { padding: .15rem 0; }
 #listening-guide-body li b { margin-left: .55rem; font-weight: 500; }
+
+.daily-screen { max-width: 820px; }
+.daily-screen > .ghost { margin-bottom: 1rem; }
+.daily-card { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; padding:1rem; margin:.75rem 0; background:var(--paper); border:1px solid var(--line); border-radius:var(--radius); }
+.daily-card h3 { margin:0 0 .35rem; font-size:1.1rem; }
+.daily-card p { margin:.25rem 0; color:var(--ink-2); }
+.daily-card small { color:var(--muted); }
+.daily-exercise { display:block; }
+.daily-exercise .btn { margin:.3rem .2rem .3rem 0; }
+.daily-reveal { margin:1rem 0; padding:.7rem; border-left:3px solid var(--accent); }
+.daily-reveal > div { font-family:var(--jp); font-size:1.35rem; }
+.daily-open .top-actions { display:none; }
+#btn-daily { margin-top:.7rem; }
+#set-reminder-time { color:var(--ink); }
