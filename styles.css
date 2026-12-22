@@ -500,3 +500,14 @@ html[data-theme="dark"] .mode-card.ai-card .m-jp { color: #c9a8ff; }
   .helper { flex-wrap: wrap; overflow: visible; }
   .helper button { flex: 0 1 auto; }
 }
+
+.listen-definition:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.listen-definition button { border: 1px solid var(--line); border-radius: .4rem; background: var(--paper); color: var(--ink); padding: .35rem .6rem; cursor: pointer; }
+.listening-guide { margin: .3rem auto .65rem; padding: .45rem .75rem; border: 1px solid var(--line); border-radius: .6rem; color: var(--ink-2); }
+.listening-guide[hidden] { display: none; }
+.listening-guide summary { cursor: pointer; font-size: .88rem; font-weight: 600; }
+#listening-guide-count { font-weight: 400; margin-left: .35rem; color: var(--muted); }
+#listening-guide-body { font-size: .86rem; line-height: 1.45; }
+#listening-guide-body ol { padding-left: 1.5rem; margin: .5rem 0; }
+#listening-guide-body li { padding: .15rem 0; }
+#listening-guide-body li b { margin-left: .55rem; font-weight: 500; }

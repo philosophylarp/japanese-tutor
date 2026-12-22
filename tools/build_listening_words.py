@@ -248,14 +248,36 @@ questions = {}
 missing = set()
 for q in data["questions"]:
     parts = []
-    for word in tagger(q["jap"]):
+    words = list(tagger(q["jap"]))
+    i = 0
+    while i < len(words):
+        word = words[i]
         if word.feature.pos1 in ("補助記号", "記号", "空白"):
             parts.append({"t": word.surface})
+            i += 1
             continue
         meaning = explain(word)
         if meaning == "See sentence translation":
             missing.add((word.surface, word.feature.lemma))
-        parts.append({"t": word.surface, "r": hira(word.feature.kana) or word.surface, "m": meaning})
+        surface = word.surface
+        reading = hira(word.feature.kana) or word.surface
+        i += 1
+        if word.feature.pos1 == "動詞":
+            # Keep inflections together so a tap plays a complete verb.
+            while i < len(words):
+                nxt = words[i]
+                if nxt.feature.pos1 == "助動詞":
+                    pass
+                elif nxt.surface in ("て", "で") and (nxt.feature.lemma or "") == "て":
+                    pass
+                elif surface.endswith(("て", "で")) and nxt.surface in ("い", "いる", "おり"):
+                    pass
+                else:
+                    break
+                surface += nxt.surface
+                reading += hira(nxt.feature.kana) or nxt.surface
+                i += 1
+        parts.append({"t": surface, "r": reading, "m": meaning})
     questions[q["id"]] = parts
 p = ROOT / "app.js"
 text = p.read_text(encoding="utf-8")
